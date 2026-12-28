@@ -53,8 +53,8 @@ def create_payment(order_id: UUID, user_id: Annotated[UUID, Depends(current_user
     key, _ = credentials()
     with connect() as db:
         order = payable_order(db, order_id, user_id)
-        if order["status"] != "confirmed":
-            raise HTTPException(409, "Only confirmed orders can start payment")
+        if order["status"] not in {"confirmed", "ready"}:
+            raise HTTPException(409, "Only confirmed or ready orders can start payment")
         existing = db.execute("SELECT * FROM test_payments WHERE order_id = %s", (order_id,)).fetchone()
         if existing and existing["captured_at"]:
             raise HTTPException(409, "This order is already paid")
@@ -105,7 +105,7 @@ def verify_payment(
             if payment["provider_payment_id"] != proof.razorpay_payment_id:
                 raise HTTPException(409, "A different payment is already recorded")
             return {"status": "test_paid"}
-        if order["status"] != "confirmed":
+        if order["status"] not in {"confirmed", "ready"}:
             raise HTTPException(409, "Order no longer accepts payment")
         remote = provider(f"payments/{proof.razorpay_payment_id}")
         if (remote.get("id"), remote.get("order_id"), remote.get("amount"), remote.get("currency"), remote.get("status")) != (

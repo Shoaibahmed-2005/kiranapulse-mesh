@@ -173,11 +173,11 @@ def fulfill(
         expected = "confirmed" if action == "ready" or order["fulfillment"] == "delivery" else "ready"
         if order["status"] != expected or (action == "ready" and order["fulfillment"] != "pickup"):
             raise HTTPException(409, "Order is not at the required fulfillment step")
-        if db.execute(
-            "SELECT 1 FROM test_payments WHERE order_id = %s AND captured_at IS NULL",
+        if not db.execute(
+            "SELECT 1 FROM test_payments WHERE order_id = %s AND captured_at IS NOT NULL",
             (order_id,),
         ).fetchone():
-            raise HTTPException(409, "The test payment is still pending")
+            raise HTTPException(409, "Customer payment must be confirmed before fulfillment")
         if expected == "confirmed":
             lines = db.execute(
                 """

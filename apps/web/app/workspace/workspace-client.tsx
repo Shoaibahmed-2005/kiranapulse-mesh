@@ -180,16 +180,17 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
               <img src={productImages[item.sku]} alt="" /> : <ShoppingBag size={18} />}</span>}
             <span>{item.quantity} × {item.name}</span></span>
             {!item.reserved && order.status === "sourcing" && <span className="ops-badge ops-warning">Needs partner stock</span>}</li>)}</ul>
-          {view === "seller" && order.status === "confirmed" && <p className="ops-hint">All items are reserved. Continue with {order.fulfillment === "pickup" ? "pickup" : "delivery"}.</p>}
+          {view === "seller" && ["confirmed", "ready"].includes(order.status) && order.payment_status !== "test_paid" &&
+            <p className="ops-hint"><span className="ops-badge ops-warning">Awaiting payment</span> The customer needs to pay before you can fulfill this order.</p>}
           <div className="ops-card-actions">
-          {view === "customer" && order.status === "confirmed" && order.payment_status !== "test_paid" &&
+          {view === "customer" && ["confirmed", "ready"].includes(order.status) && order.payment_status !== "test_paid" &&
             <button className="add" disabled={pending} onClick={() => paymentProof?.orderId === order.id
               ? verifyPayment(order.id, paymentProof.proof) : pay(order.id)}>
               {paymentProof?.orderId === order.id ? "Verify test payment again" : "Pay with Razorpay (test)"}
             </button>}
           {view === "seller" && order.status === "sourcing" && <button className="primary" disabled={pending}
             onClick={() => change(`/api/mesh/merchant/orders/${order.id}/source`)}>Request partner stock</button>}
-          {view === "seller" && (order.status === "ready" || order.status === "confirmed") && <button className="primary" disabled={pending}
+          {view === "seller" && order.payment_status === "test_paid" && (order.status === "ready" || order.status === "confirmed") && <button className="primary" disabled={pending}
             onClick={() => change(`/api/mesh/merchant/orders/${order.id}/fulfillment/${order.status === "confirmed" && order.fulfillment === "pickup" ? "ready" : "complete"}`)}>
             {order.status === "ready" ? "Mark collected" : order.fulfillment === "pickup" ? "Mark ready for pickup" : "Mark delivered"}
           </button>}

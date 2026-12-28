@@ -1,5 +1,7 @@
 # KiranaPulse build checkpoint
 
+The local signed-in relay and actual Razorpay Test Mode flow succeeded. PostgreSQL confirmed a completed paid order and its supplier payable. A manual edge-case test found fulfillment could previously complete with no payment attempt. The seller API now requires captured payment for pickup and delivery, and the UI shows Awaiting payment until capture. Historical test orders were left intact.
+
 Read this alongside the [build plan](KiranaPulse-Build-Plan.pdf). It captures requirements added after the PDF. Resume here when Shoaib says “start again.”
 
 ## Resume point

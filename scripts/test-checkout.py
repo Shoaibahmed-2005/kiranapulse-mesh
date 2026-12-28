@@ -102,6 +102,22 @@ def main():
             assert client.post(f"{fulfillment}/ready").status_code == 403
             app.dependency_overrides[current_user] = lambda: seller
             assert client.post(f"{fulfillment}/complete").status_code == 409
+            assert client.post(f"{fulfillment}/ready").status_code == 409
+            assert client.get("/merchant/settlement").json() == []
+            with connect() as db:
+                payment = "pickup" + uuid4().hex
+                db.execute(
+                    """
+                    INSERT INTO test_payments (order_id, provider_order_id, amount_paise, commission_bps, commission_paise)
+                    VALUES (%s, %s, 6600, 0, 0)
+                    """, (sourcing["id"], payment),
+                )
+            assert client.post(f"{fulfillment}/ready").status_code == 409
+            with connect() as db:
+                db.execute(
+                    "UPDATE test_payments SET provider_payment_id = %s, captured_at = now() WHERE order_id = %s",
+                    (payment, sourcing["id"]),
+                )
             assert client.post(f"{fulfillment}/ready").json()["status"] == "ready"
             assert client.post(f"{fulfillment}/ready").json()["status"] == "ready"
             assert client.post(f"{fulfillment}/complete").json()["status"] == "completed"
@@ -123,6 +139,10 @@ def main():
                 assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
             delivery = client.post("/orders", json={**payload(uuid4()), "fulfillment": "delivery"}).json()
             assert delivery["status"] == "confirmed"
+            app.dependency_overrides[current_user] = lambda: seller
+            unpaid_delivery = client.post(f"/merchant/orders/{delivery['id']}/fulfillment/complete")
+            assert unpaid_delivery.status_code == 409 and "payment" in unpaid_delivery.json()["detail"]
+            app.dependency_overrides[current_user] = lambda: customer
             payment_url = f"/orders/{delivery['id']}/payment"
             provider_order = "order_" + uuid4().hex
             provider_payment = "pay_" + uuid4().hex
