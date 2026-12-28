@@ -48,7 +48,7 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
           if (active) setOrders(result);
         }
         if (view !== "customer") {
-          const balances = await api<Settlement[]>("/api/mesh/merchant/settlement");
+          const balances = await api<Settlement[]>(`/api/mesh/merchant/settlement?portal=${view}`);
           if (active) setSettlement(balances);
         }
         if (active) setError("");
@@ -124,7 +124,7 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
   return <main className="wrap workspace">
     {view === "customer" && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
     <header className="workspace-heading"><a href="/" aria-label="Return to grocery storefront"><Wordmark /></a>
-      <form method="post" action="/api/session/logout"><button className="add">Sign out</button></form></header>
+      <form method="post" action="/api/session/logout"><input type="hidden" name="returnTo" value={views[view].path} /><button className="add">Sign out</button></form></header>
     <h1>{views[view].label}</h1>
     <p className="workspace-description">{views[view].description}</p>
     <nav className="workspace-links" aria-label="KiranaPulse portals">

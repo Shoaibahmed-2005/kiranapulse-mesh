@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { Wordmark } from "../wordmark";
+import { portalCookie } from "../api/session/settings";
 
 type Summary = {
   customers: number;
@@ -28,13 +29,14 @@ async function loadSummary(token: string): Promise<{ summary?: Summary; message?
 }
 
 export default async function AdminPage() {
-  const token = (await cookies()).get("kp_session")?.value;
+  const token = (await cookies()).get(portalCookie("/admin"))?.value;
   const { summary, message } = token ? await loadSummary(token) : { message: "Sign in to continue." };
   return <main className="wrap workspace">
     <header className="workspace-heading"><a href="/" aria-label="Return to storefront"><Wordmark /></a>
-      <a className="add" href="/workspace">Order workspace</a></header>
+      {token && <form method="post" action="/api/session/logout"><input name="returnTo" type="hidden" value="/admin" /><button className="add">Sign out</button></form>}</header>
     <h1>Platform activity</h1>
-    {!summary ? <p>{message}</p> : <>
+    {!summary ? <section className="workspace-card sign-in"><p>{message}</p>
+      <a className="primary" href="/api/session?returnTo=%2Fadmin">Continue to admin sign-in</a></section> : <>
       <dl className="admin-metrics">
         {([["Customers", summary.customers], ["Stores", summary.stores], ["Orders", summary.orders],
           ["Completed orders", summary.completed_orders], ["Accepted relays", summary.accepted_relays],

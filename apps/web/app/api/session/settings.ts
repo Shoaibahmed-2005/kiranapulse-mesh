@@ -14,5 +14,9 @@ export const sessionCookie = {
 } as const;
 
 export function portal(value: string | null | undefined) {
-  return value && ["/orders", "/seller", "/partner"].includes(value) ? value : "/orders";
+  return value && ["/orders", "/seller", "/partner", "/admin"].includes(value) ? value : "/orders";
+}
+
+export function portalCookie(destination: string) {
+  return `kp_session_${portal(destination).slice(1)}`;
 }

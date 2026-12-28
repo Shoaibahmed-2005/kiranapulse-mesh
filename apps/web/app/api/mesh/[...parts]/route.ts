@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { portalCookie } from "../../session/settings";
 
 const id = "[0-9a-f-]{36}";
 const allowed = {
@@ -12,7 +13,12 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
   if (!allowed[request.method as keyof typeof allowed]?.test(path)) {
     return NextResponse.json({ detail: "Route not found" }, { status: 404 });
   }
-  const token = (await cookies()).get("kp_session")?.value;
+  const partnerSettlement = path === "merchant/settlement" &&
+    new URL(request.url).searchParams.get("portal") === "partner";
+  const destination = path.startsWith("admin/") ? "/admin" :
+    path.startsWith("partner/") || partnerSettlement ? "/partner" :
+    path.startsWith("merchant/") ? "/seller" : "/orders";
+  const token = (await cookies()).get(portalCookie(destination))?.value;
   if (!token) return NextResponse.json({ detail: "Sign in first" }, { status: 401 });
   const base = process.env.API_URL;
   if (!base) return NextResponse.json({ detail: "Order service is not configured" }, { status: 503 });
