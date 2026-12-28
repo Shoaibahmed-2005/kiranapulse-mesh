@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 const id = "[0-9a-f-]{36}";
 const allowed = {
-  GET: new RegExp(`^(orders(/${id})?|merchant/orders|partner/offers|admin/(summary|exports/(customers|selling-stores|partners)))$`, "i"),
+  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement)|partner/offers|admin/(summary|exports/(customers|selling-stores|partners)))$`, "i"),
   POST: new RegExp(`^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision)$`, "i"),
 };
 

@@ -2,12 +2,33 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from checkout import connect, current_user, read_order
 from distance import distance_meters
 
 router = APIRouter()
+
+
+@router.get("/merchant/settlement")
+def settlement(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        return db.execute(
+            """
+            WITH entries AS (
+                SELECT created_at, seller_id AS store_id, supplier_id AS peer_id, -amount_paise AS net
+                FROM supplier_payables
+                UNION ALL
+                SELECT created_at, supplier_id, seller_id, amount_paise FROM supplier_payables
+            )
+            SELECT date_trunc('week', e.created_at AT TIME ZONE 'Asia/Kolkata')::date AS week,
+                   s.name AS store, p.name AS counterparty, sum(e.net)::bigint AS net_paise
+            FROM entries e JOIN merchant_memberships m ON m.store_id = e.store_id
+            JOIN stores s ON s.id = e.store_id JOIN stores p ON p.id = e.peer_id
+            WHERE m.user_id = %s GROUP BY 1, e.store_id, e.peer_id, s.name, p.name
+            ORDER BY 1 DESC, s.name, p.name
+            """, (user_id,),
+        ).fetchall()
 
 
 def advance_expired_offers() -> int:
@@ -160,6 +181,17 @@ def fulfill(
                     """,
                     (line["quantity"], line["quantity"], line["reserved_store_id"], line["product_id"]),
                 )
+            db.execute(
+                """
+                INSERT INTO supplier_payables (attempt_id, seller_id, supplier_id, amount_paise)
+                SELECT r.id, o.store_id, r.partner_id, l.quantity *
+                       (r.unit_cost_paise + ((l.price_paise::bigint - r.unit_cost_paise) * 80 + 50) / 100)
+                FROM relay_attempts r JOIN orders o ON o.id = r.order_id
+                JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
+                WHERE r.order_id = %s AND r.status = 'accepted' AND r.unit_cost_paise IS NOT NULL
+                ON CONFLICT (attempt_id) DO NOTHING
+                """, (order_id,),
+            )
         db.execute("UPDATE orders SET status = %s WHERE id = %s", (target, order_id))
         return read_order(db, order_id)
 
@@ -185,6 +217,7 @@ def offers(user_id: Annotated[UUID, Depends(current_user)]):
 class Decision(BaseModel):
     action: Literal["accept", "decline"]
     verified_sku: str | None = None
+    unit_cost_paise: int | None = Field(default=None, gt=0, strict=True)
 
 
 @router.post("/partner/offers/{attempt_id}/decision")
@@ -201,7 +234,7 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
             raise HTTPException(404, "Offer not found")
         attempt = db.execute(
             """
-            SELECT r.status, r.product_id, r.partner_id, p.sku, l.quantity,
+            SELECT r.status, r.product_id, r.partner_id, p.sku, l.quantity, l.price_paise,
                    r.expires_at <= clock_timestamp() AS expired
             FROM relay_attempts r JOIN products p ON p.id = r.product_id
             JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
@@ -214,6 +247,8 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
         if decision.action == "accept" and not attempt["expired"]:
             if decision.verified_sku != attempt["sku"]:
                 raise HTTPException(422, "Confirmed packet must match the requested SKU")
+            if decision.unit_cost_paise is None or decision.unit_cost_paise > attempt["price_paise"]:
+                raise HTTPException(422, "Enter a unit cost no higher than the order price")
             quantity = attempt["quantity"]
             updated = db.execute(
                 """
@@ -235,7 +270,10 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
                     )
                     """, (order["id"], order["id"]),
                 )
-        db.execute("UPDATE relay_attempts SET status = %s WHERE id = %s", (status, attempt_id))
+        db.execute(
+            "UPDATE relay_attempts SET status = %s, unit_cost_paise = %s WHERE id = %s",
+            (status, decision.unit_cost_paise if status == "accepted" else None, attempt_id),
+        )
         if status != "accepted":
             offer_next(db, order["id"], attempt["product_id"])
         return {"status": status}

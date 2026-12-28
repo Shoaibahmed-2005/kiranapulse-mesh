@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import hmac
+import os
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -83,7 +84,8 @@ def main():
             assert set(offer) == {"id", "sku", "name", "quantity", "expires_at", "selling_store"}
             decision_url = f"/partner/offers/{attempt}/decision"
             assert client.post(decision_url, json={"action": "accept", "verified_sku": "wrong"}).status_code == 422
-            decision = {"action": "accept", "verified_sku": offer["sku"]}
+            assert client.post(decision_url, json={"action": "accept", "verified_sku": offer["sku"], "unit_cost_paise": 7000}).status_code == 422
+            decision = {"action": "accept", "verified_sku": offer["sku"], "unit_cost_paise": 5800}
             assert client.post(decision_url, json=decision).json() == {"status": "accepted"}
             assert client.post(decision_url, json=decision).status_code == 409
             app.dependency_overrides[current_user] = lambda: customer
@@ -95,6 +97,11 @@ def main():
             assert client.post(f"{fulfillment}/ready").json()["status"] == "ready"
             assert client.post(f"{fulfillment}/ready").json()["status"] == "ready"
             assert client.post(f"{fulfillment}/complete").json()["status"] == "completed"
+            owes, = client.get("/merchant/settlement").json()
+            assert owes["net_paise"] == -6440
+            app.dependency_overrides[current_user] = lambda: partner
+            receives, = client.get("/merchant/settlement").json()
+            assert receives["net_paise"] == 6440
             app.dependency_overrides[current_user] = lambda: customer
             replay_key = [first_id, second_id][orders.index(winner)]
             replay = client.post("/orders", json=payload(replay_key))
@@ -119,7 +126,9 @@ def main():
             }
             captured = {"id": provider_payment, "order_id": provider_order, "amount": 6600,
                         "currency": "INR", "status": "captured"}
-            with patch("payments.credentials", return_value=("rzp_test_fixture", "fixture-only")), patch(
+            with patch.dict(os.environ, {"TEST_COMMISSION_BPS": "200"}), patch(
+                "payments.credentials", return_value=("rzp_test_fixture", "fixture-only")
+            ), patch(
                 "payments.provider", side_effect=[
                     {"id": provider_order, "amount": 6600, "currency": "INR"},
                     {**captured, "amount": 100}, captured,
@@ -132,6 +141,11 @@ def main():
                 assert client.post(f"{payment_url}/verify", json=proof).json() == {"status": "test_paid"}
                 assert client.post(f"{payment_url}/verify", json=proof).json() == {"status": "test_paid"}
                 assert payment_provider.call_count == 3
+                with connect() as db:
+                    recorded = db.execute(
+                        "SELECT commission_paise FROM test_payments WHERE order_id = %s", (delivery["id"],)
+                    ).fetchone()
+                assert recorded["commission_paise"] == 132
             app.dependency_overrides[current_user] = lambda: seller
             fulfillment = f"/merchant/orders/{delivery['id']}/fulfillment"
             assert client.post(f"{fulfillment}/ready").status_code == 409
@@ -159,6 +173,7 @@ def main():
     finally:
         app.dependency_overrides.clear()
         with connect() as db:
+            db.execute("DELETE FROM supplier_payables WHERE attempt_id IN (SELECT r.id FROM relay_attempts r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = %s)", (customer,))
             db.execute("DELETE FROM test_payments WHERE order_id IN (SELECT id FROM orders WHERE customer_id = %s)", (customer,))
             db.execute("DELETE FROM admin_export_log WHERE admin_id = %s", (admin,))
             db.execute("DELETE FROM platform_admins WHERE user_id = %s", (admin,))

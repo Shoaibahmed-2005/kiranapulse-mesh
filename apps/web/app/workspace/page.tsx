@@ -13,6 +13,7 @@ const views = {
 
 type View = keyof typeof views;
 type Offer = { id: string; sku: string; name: string; quantity: number; expires_at: string; selling_store: string };
+type Settlement = { week: string; store: string; counterparty: string; net_paise: number };
 type RazorpayOptions = {
   key: string; order_id: string; amount: number; currency: string; name: string;
   handler: (proof: Record<string, string>) => void;
@@ -27,6 +28,7 @@ export default function Workspace() {
   const [view, setView] = useState<View>("customer");
   const [orders, setOrders] = useState<Order[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [settlement, setSettlement] = useState<Settlement[]>([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -46,11 +48,16 @@ export default function Workspace() {
           const result = await api<Order[]>(path);
           if (active) setOrders(result);
         }
+        if (view !== "customer") {
+          const balances = await api<Settlement[]>("/api/mesh/merchant/settlement");
+          if (active) setSettlement(balances);
+        }
         if (active) setError("");
       } catch (failure) {
         if (!active) return;
         setOrders([]);
         setOffers([]);
+        setSettlement([]);
         setError(failure instanceof Error ? failure.message : "Couldn't load the workspace");
       }
     }
@@ -128,7 +135,7 @@ export default function Workspace() {
     <h1>{views[view].label}</h1>
     <nav className="filters" aria-label="Order workspaces">
       {(Object.keys(views) as View[]).map((key) => <button key={key} aria-pressed={view === key}
-        onClick={() => { setView(key); setOrders([]); setOffers([]); setNotice(""); }}>{views[key].label}</button>)}
+        onClick={() => { setView(key); setOrders([]); setOffers([]); setSettlement([]); setNotice(""); }}>{views[key].label}</button>)}
     </nav>
     {error === "Sign in first" || error === "Session is invalid or expired" ?
       <form className="workspace-card sign-in" onSubmit={signIn}>
@@ -144,10 +151,13 @@ export default function Workspace() {
           <h2>{offer.name}</h2><p>{offer.quantity} pack(s) · {offer.sku}</p>
           <form className="workspace-actions" onSubmit={(event) => {
             event.preventDefault();
-            const verified_sku = new FormData(event.currentTarget).get("sku");
-            void change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "accept", verified_sku });
+            const fields = new FormData(event.currentTarget);
+            const verified_sku = fields.get("sku");
+            const unit_cost_paise = Math.round(Number(fields.get("cost")) * 100);
+            void change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "accept", verified_sku, unit_cost_paise });
           }}>
             <label>Packet SKU <input name="sku" required /></label>
+            <label>Wholesale cost per pack (₹) <input name="cost" type="number" min="0.01" step="0.01" required /></label>
             <button className="primary" disabled={pending}>Confirm stock</button>
             <button className="add" type="button" disabled={pending} onClick={() =>
               change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "decline" })}>Decline</button>
@@ -172,6 +182,13 @@ export default function Workspace() {
             onClick={() => change(`/api/mesh/orders/${order.id}/cancel`)}>Cancel order</button>}
         </article>)}
         {(view === "partner" ? shownOffers.length === 0 : shownOrders.length === 0) && <p className="empty">No matching {view === "partner" ? "offers" : "orders"}.</p>}
+        {view !== "customer" && settlement.length > 0 && <section className="workspace-card">
+          <h2>Weekly settlement</h2>
+          <ul>{settlement.map((entry) => <li key={`${entry.week}/${entry.store}/${entry.counterparty}`}>
+            {entry.week} · {entry.counterparty} · {entry.net_paise < 0 ? "Payable" : "Receivable"}{" "}
+            {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Math.abs(entry.net_paise) / 100)}
+          </li>)}</ul>
+        </section>}
       </>}
     {notice && <p role="status">{notice}</p>}
   </main>;
