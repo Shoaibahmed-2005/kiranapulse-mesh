@@ -165,6 +165,16 @@ def get_order(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
         return read_order(db, order_id)
 
 
+@router.get("/orders")
+def list_orders(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        visible = db.execute(
+            "SELECT id FROM orders WHERE customer_id = %s ORDER BY created_at DESC LIMIT 100",
+            (user_id,),
+        ).fetchall()
+        return [read_order(db, row["id"]) for row in visible]
+
+
 @router.post("/orders/{order_id}/cancel")
 def cancel_order(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:

@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowRight, Boxes, Carrot, ChevronDown, CircleHelp, MapPin, Milk, Minus, Plus, Search, ShoppingBag, Sprout, Store, Wheat, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Wordmark } from "./wordmark";
+import { api, type Order } from "./mesh-client";
 
 export type Product = {
   sku: string;
@@ -30,6 +31,9 @@ export function Storefront({ store, products, preview }: { store: string; produc
   const [category, setCategory] = useState("All");
   const [basket, setBasket] = useState<Record<string, number>>({});
   const [method, setMethod] = useState<"pickup" | "delivery">("pickup");
+  const [placing, setPlacing] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+  const request = useRef<{ basket: string; id: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
   const selection = products.filter((item) => basket[item.sku] > 0);
@@ -42,6 +46,26 @@ export function Storefront({ store, products, preview }: { store: string; produc
 
   function change(sku: string, amount: number) {
     setBasket((current) => ({ ...current, [sku]: Math.max(0, (current[sku] ?? 0) + amount) }));
+  }
+
+  async function placeOrder() {
+    setPlacing(true);
+    setCheckoutError("");
+    const items = selection.map(({ sku }) => ({ sku, quantity: basket[sku] }));
+    const snapshot = JSON.stringify({ method, items });
+    if (request.current?.basket !== snapshot) {
+      request.current = { basket: snapshot, id: crypto.randomUUID() };
+    }
+    try {
+      await api<Order>("/api/mesh/orders", "POST", {
+        items, fulfillment: method, request_id: request.current.id, store_slug: "senthil-stores",
+      });
+      window.location.assign("/workspace");
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : "Checkout failed");
+    } finally {
+      setPlacing(false);
+    }
   }
 
   return <>
@@ -78,7 +102,7 @@ export function Storefront({ store, products, preview }: { store: string; produc
           </div>
         </article>)}</div> : <p className="empty">No groceries match your search.</p>}
       </section>
-      <footer><Sprout size={17} /> KiranaPulse <span>{preview ? "Catalogue preview" : store}</span></footer>
+      <footer><Sprout size={17} /> KiranaPulse <a href="/workspace">Orders and shop workspace</a><span>{preview ? "Catalogue preview" : store}</span></footer>
     </main>
     <dialog ref={dialog} className="panel">
       <div className="panel-heading"><h2>Your basket</h2><button className="icon" aria-label="Close basket" onClick={() => dialog.current?.close()}><X /></button></div>
@@ -86,7 +110,9 @@ export function Storefront({ store, products, preview }: { store: string; produc
         <ul className="basket-list">{selection.map((item) => <li key={item.sku}><div><b>{item.name}</b><small>{basket[item.sku]} × {rupees(item.price)}{item.availability === "relay" ? " · Partner confirmation needed" : ""}</small></div><button className="icon" aria-label={`Remove one ${item.name}`} onClick={() => change(item.sku, -1)}><Minus size={17} /></button></li>)}</ul>
         <fieldset><legend>Fulfillment preference</legend><label><input type="radio" checked={method === "pickup"} onChange={() => setMethod("pickup")} /> Pickup at {store}</label><label><input type="radio" checked={method === "delivery"} onChange={() => setMethod("delivery")} /> Shop delivery, subject to availability</label></fieldset>
         <div className="total"><b>Estimated total</b><strong>{rupees(total)}</strong></div>
-        <p className="notice">Order submission will be available once checkout is connected.</p>
+        {preview ? <p className="notice">Connect the store catalogue to place an order.</p> :
+          <p><button className="primary" disabled={placing} onClick={placeOrder}>{placing ? "Placing order…" : "Place order"}</button></p>}
+        {checkoutError && <p role="alert">{checkoutError} <a href="/workspace">Open sign-in</a></p>}
       </> : <p className="empty">Your basket is empty.</p>}
       <button className="primary" onClick={() => dialog.current?.close()}>Continue shopping <ArrowRight size={17} /></button>
     </dialog>

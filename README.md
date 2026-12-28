@@ -10,6 +10,10 @@ Read the [build checkpoint](BUILD-STATUS.md) for the current product flow, build
 
 Run `npm install` and `npm run dev` from `apps/web`, then open `http://localhost:3000`. Set `API_URL=http://127.0.0.1:8000` in the frontend process environment to read the real local catalogue. The preview catalogue is used when the API is unavailable. Basket and fulfillment picks are local to the page at this stage.
 
+For authenticated checkout, configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the API's root `.env` and separately in the web runtime environment. For deployed HTTPS, set `SECURE_COOKIES=true` in the web environment. Use `/workspace` to sign in with an existing project user. To act as a seller or supplier, that user's Supabase UUID must be granted a row in `merchant_memberships` for the corresponding store. Run `python apps/api/relay_worker.py` alongside the API outside Docker to move expired offers to the next partner.
+
+Run the backend integration checks against the initialized local database with `$env:PYTHONPATH='apps/api'; python scripts/test-checkout.py`. Tests create and remove temporary shops and orders.
+
 Run `docker compose up --build -d` to start PostgreSQL and FastAPI. On a new local database volume, PostgreSQL runs the catalogue migration and loads three seeded shops. The database port stays inside the Compose network.
 
 ```powershell

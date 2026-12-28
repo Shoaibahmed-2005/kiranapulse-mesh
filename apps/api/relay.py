@@ -10,6 +10,33 @@ from distance import distance_meters
 router = APIRouter()
 
 
+def advance_expired_offers() -> int:
+    """Process a bounded batch. Order locks coordinate workers and partner responses."""
+    with connect() as db:
+        orders = db.execute(
+            """
+            SELECT o.id FROM orders o
+            WHERE o.status = 'sourcing' AND EXISTS (
+                SELECT 1 FROM relay_attempts r
+                WHERE r.order_id = o.id AND r.status = 'offered'
+                  AND r.expires_at <= clock_timestamp()
+            )
+            ORDER BY o.created_at, o.id LIMIT 25 FOR UPDATE SKIP LOCKED
+            """
+        ).fetchall()
+        for order in orders:
+            expired = db.execute(
+                """
+                UPDATE relay_attempts SET status = 'expired'
+                WHERE order_id = %s AND status = 'offered' AND expires_at <= clock_timestamp()
+                RETURNING product_id
+                """, (order["id"],),
+            ).fetchall()
+            for attempt in expired:
+                offer_next(db, order["id"], attempt["product_id"])
+        return len(orders)
+
+
 def offer_next(db, order_id, product_id):
     pending = db.execute(
         """
@@ -89,6 +116,47 @@ def source(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
             (order_id,),
         ).fetchall()
         return {"attempts": [offer_next(db, order_id, line["product_id"]) for line in lines]}
+
+
+@router.post("/merchant/orders/{order_id}/fulfillment/{action}")
+def fulfill(
+    order_id: UUID,
+    action: Literal["ready", "complete"],
+    user_id: Annotated[UUID, Depends(current_user)],
+):
+    with connect() as db:
+        order = db.execute(
+            """
+            SELECT o.status, o.fulfillment FROM orders o
+            JOIN merchant_memberships m ON m.store_id = o.store_id
+            WHERE o.id = %s AND m.user_id = %s FOR UPDATE OF o
+            """, (order_id, user_id),
+        ).fetchone()
+        if not order:
+            raise HTTPException(404, "Order not found")
+        target = "ready" if action == "ready" else "completed"
+        if order["status"] == target:
+            return read_order(db, order_id)
+        expected = "confirmed" if action == "ready" or order["fulfillment"] == "delivery" else "ready"
+        if order["status"] != expected or (action == "ready" and order["fulfillment"] != "pickup"):
+            raise HTTPException(409, "Order is not at the required fulfillment step")
+        if expected == "confirmed":
+            lines = db.execute(
+                """
+                SELECT reserved_store_id, product_id, quantity FROM order_lines
+                WHERE order_id = %s ORDER BY product_id, reserved_store_id
+                """, (order_id,),
+            ).fetchall()
+            for line in lines:
+                db.execute(
+                    """
+                    UPDATE inventory SET reserved = reserved - %s, on_hand = on_hand - %s
+                    WHERE store_id = %s AND product_id = %s
+                    """,
+                    (line["quantity"], line["quantity"], line["reserved_store_id"], line["product_id"]),
+                )
+        db.execute("UPDATE orders SET status = %s WHERE id = %s", (target, order_id))
+        return read_order(db, order_id)
 
 
 @router.get("/partner/offers")
