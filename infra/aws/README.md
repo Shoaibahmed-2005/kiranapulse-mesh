@@ -10,11 +10,11 @@ Use the `kiranapulse` AWS project in `ap-south-1`. Terraform defines a Cognito u
 - In the target KiranaPulse PostgreSQL database, grant shop and admin access using each user's Cognito UUID. Replace the placeholders before running the SQL as the database owner.
 
 ```sql
-INSERT INTO merchant_memberships (user_id, store_id)
-SELECT '<seller-sub>'::uuid, id FROM stores WHERE slug = 'senthil-stores';
+INSERT INTO merchant_memberships (user_id, store_id, portal_role)
+SELECT '<seller-sub>'::uuid, id, 'seller' FROM stores WHERE slug = 'senthil-stores';
 
-INSERT INTO merchant_memberships (user_id, store_id)
-SELECT '<partner-sub>'::uuid, id FROM stores WHERE slug = 'murugan-provision';
+INSERT INTO merchant_memberships (user_id, store_id, portal_role)
+SELECT '<partner-sub>'::uuid, id, 'partner' FROM stores WHERE slug = 'murugan-provision';
 
 INSERT INTO platform_admins (user_id) VALUES ('<admin-sub>'::uuid);
 ```

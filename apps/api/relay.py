@@ -10,9 +10,18 @@ from distance import distance_meters
 router = APIRouter()
 
 
+def require_merchant(db, user_id, role):
+    if not db.execute(
+        "SELECT 1 FROM merchant_memberships WHERE user_id = %s AND portal_role = %s",
+        (user_id, role),
+    ).fetchone():
+        raise HTTPException(403, f"Sign in with an account assigned to the {role} portal")
+
+
 @router.get("/merchant/settlement")
-def settlement(user_id: Annotated[UUID, Depends(current_user)]):
+def settlement(user_id: Annotated[UUID, Depends(current_user)], role: Literal["seller", "partner"] = "seller"):
     with connect() as db:
+        require_merchant(db, user_id, role)
         return db.execute(
             """
             WITH entries AS (
@@ -25,9 +34,9 @@ def settlement(user_id: Annotated[UUID, Depends(current_user)]):
                    s.name AS store, p.name AS counterparty, sum(e.net)::bigint AS net_paise
             FROM entries e JOIN merchant_memberships m ON m.store_id = e.store_id
             JOIN stores s ON s.id = e.store_id JOIN stores p ON p.id = e.peer_id
-            WHERE m.user_id = %s GROUP BY 1, e.store_id, e.peer_id, s.name, p.name
+            WHERE m.user_id = %s AND m.portal_role = %s GROUP BY 1, e.store_id, e.peer_id, s.name, p.name
             ORDER BY 1 DESC, s.name, p.name
-            """, (user_id,),
+            """, (user_id, role),
         ).fetchall()
 
 
@@ -104,9 +113,10 @@ def offer_next(db, order_id, product_id):
 @router.get("/merchant/orders")
 def merchant_orders(user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_merchant(db, user_id, "seller")
         visible = db.execute(
             """
-            SELECT o.id FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id
+            SELECT o.id FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role = 'seller'
             WHERE m.user_id = %s ORDER BY o.created_at DESC LIMIT 100
             """, (user_id,),
         ).fetchall()
@@ -116,9 +126,10 @@ def merchant_orders(user_id: Annotated[UUID, Depends(current_user)]):
 @router.post("/merchant/orders/{order_id}/source")
 def source(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_merchant(db, user_id, "seller")
         order = db.execute(
             """
-            SELECT o.status FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id
+            SELECT o.status FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role = 'seller'
             WHERE o.id = %s AND m.user_id = %s FOR UPDATE OF o
             """, (order_id, user_id),
         ).fetchone()
@@ -146,10 +157,11 @@ def fulfill(
     user_id: Annotated[UUID, Depends(current_user)],
 ):
     with connect() as db:
+        require_merchant(db, user_id, "seller")
         order = db.execute(
             """
             SELECT o.status, o.fulfillment FROM orders o
-            JOIN merchant_memberships m ON m.store_id = o.store_id
+            JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role = 'seller'
             WHERE o.id = %s AND m.user_id = %s FOR UPDATE OF o
             """, (order_id, user_id),
         ).fetchone()
@@ -199,11 +211,12 @@ def fulfill(
 @router.get("/partner/offers")
 def offers(user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_merchant(db, user_id, "partner")
         return db.execute(
             """
             SELECT r.id, p.sku, p.name, l.quantity, r.expires_at, s.name AS selling_store
             FROM relay_attempts r
-            JOIN merchant_memberships m ON m.store_id = r.partner_id
+            JOIN merchant_memberships m ON m.store_id = r.partner_id AND m.portal_role = 'partner'
             JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
             JOIN products p ON p.id = r.product_id
             JOIN orders o ON o.id = r.order_id
@@ -223,10 +236,11 @@ class Decision(BaseModel):
 @router.post("/partner/offers/{attempt_id}/decision")
 def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_merchant(db, user_id, "partner")
         order = db.execute(
             """
             SELECT o.id, o.status FROM relay_attempts r JOIN orders o ON o.id = r.order_id
-            JOIN merchant_memberships m ON m.store_id = r.partner_id
+            JOIN merchant_memberships m ON m.store_id = r.partner_id AND m.portal_role = 'partner'
             WHERE r.id = %s AND m.user_id = %s FOR UPDATE OF o
             """, (attempt_id, user_id),
         ).fetchone()

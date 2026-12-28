@@ -35,9 +35,9 @@ def main():
         )
         db.execute(
             """
-            INSERT INTO merchant_memberships (user_id, store_id)
-            SELECT %s, id FROM stores WHERE slug = %s
-            UNION ALL SELECT %s, id FROM stores WHERE slug = %s
+            INSERT INTO merchant_memberships (user_id, store_id, portal_role)
+            SELECT %s, id, 'seller' FROM stores WHERE slug = %s
+            UNION ALL SELECT %s, id, 'partner' FROM stores WHERE slug = %s
             """,
             (seller, store_slug, partner, partner_slug),
         )
@@ -62,6 +62,9 @@ def main():
         with TestClient(app) as client:
             assert client.post("/orders", json=payload(first_id)).status_code == 401
             app.dependency_overrides[current_user] = lambda: customer
+            assert client.get("/merchant/orders").status_code == 403
+            assert client.get("/partner/offers").status_code == 403
+            assert client.get("/admin/summary").status_code == 403
             with ThreadPoolExecutor(max_workers=2) as pool:
                 replies = list(pool.map(lambda key: client.post("/orders", json=payload(key)), [first_id, second_id]))
             assert all(reply.status_code == 201 for reply in replies), [r.text for r in replies]
@@ -73,11 +76,13 @@ def main():
             sourced = client.post(f"/merchant/orders/{sourcing['id']}/source")
             assert sourced.status_code == 200 and sourced.json()["attempts"][0]
             first_attempt = sourced.json()["attempts"][0]
-            assert client.get("/partner/offers").json() == []
+            assert client.get("/partner/offers").status_code == 403
+            assert client.get("/orders").status_code == 403
             with connect() as db:
                 db.execute("UPDATE relay_attempts SET expires_at = now() WHERE id = %s", (first_attempt,))
             assert advance_expired_offers() >= 1
             app.dependency_overrides[current_user] = lambda: partner
+            assert client.get("/merchant/orders").status_code == 403
             offer, = client.get("/partner/offers").json()
             attempt = offer["id"]
             assert attempt != first_attempt
@@ -91,7 +96,7 @@ def main():
             app.dependency_overrides[current_user] = lambda: customer
             assert client.get(f"/orders/{sourcing['id']}").json()["status"] == "confirmed"
             fulfillment = f"/merchant/orders/{sourcing['id']}/fulfillment"
-            assert client.post(f"{fulfillment}/ready").status_code == 404
+            assert client.post(f"{fulfillment}/ready").status_code == 403
             app.dependency_overrides[current_user] = lambda: seller
             assert client.post(f"{fulfillment}/complete").status_code == 409
             assert client.post(f"{fulfillment}/ready").json()["status"] == "ready"
@@ -100,7 +105,7 @@ def main():
             owes, = client.get("/merchant/settlement").json()
             assert owes["net_paise"] == -6440
             app.dependency_overrides[current_user] = lambda: partner
-            receives, = client.get("/merchant/settlement").json()
+            receives, = client.get("/merchant/settlement?role=partner").json()
             assert receives["net_paise"] == 6440
             app.dependency_overrides[current_user] = lambda: customer
             replay_key = [first_id, second_id][orders.index(winner)]

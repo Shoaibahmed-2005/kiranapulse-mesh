@@ -1,36 +1,32 @@
-import { ArrowUpRight, Boxes, ClipboardList, LayoutDashboard, LogOut, Network, ShoppingBag, Store } from "lucide-react";
+import { Boxes, ClipboardList, Download, LayoutDashboard, LogOut, Network, ShoppingBag, Store } from "lucide-react";
 import type { ReactNode } from "react";
 import { Wordmark } from "./wordmark";
 
-const navigation = [
-  { href: "/", label: "Storefront", icon: ShoppingBag },
-  { href: "/orders", label: "My orders", icon: ClipboardList },
-  { href: "/seller", label: "Selling shop", icon: Store },
-  { href: "/partner", label: "Partner offers", icon: Network },
-  { href: "/admin", label: "Platform admin", icon: LayoutDashboard },
-];
-
 export function OperationsShell({ path, title, description, signedIn, children }: {
-  path: string;
-  title: string;
-  description: string;
-  signedIn: boolean;
-  children: ReactNode;
+  path: string; title: string; description: string; signedIn: boolean; children: ReactNode;
 }) {
-  const current = navigation.find((item) => item.href === path);
-  return <div className="ops-shell">
-    <aside className="ops-sidebar">
-      <a className="ops-brand" href="/" aria-label="KiranaPulse storefront"><Wordmark /></a>
-      <nav aria-label="KiranaPulse portals">
-        {navigation.map(({ href, label, icon: Icon }) => <a key={href} href={href}
-          aria-current={href === path ? "page" : undefined}>
-          <Icon size={18} /><span>{label}</span>{href === "/" && <ArrowUpRight className="ops-external" size={14} />}
-        </a>)}
-      </nav>
-    </aside>
+  const admin = path === "/admin";
+  const customer = path === "/orders";
+  const label = customer ? "My orders" : path === "/seller" ? "Selling shop" : path === "/partner" ? "Partner offers" : "Platform admin";
+  const PortalIcon = customer ? ClipboardList : path === "/seller" ? Store : Network;
+  return <div className={admin ? "ops-shell" : customer ? "portal-shell portal-customer" : "portal-shell portal-merchant"}>
+    {admin && <aside className="ops-sidebar">
+      <a className="ops-brand" href="/admin" aria-label="KiranaPulse admin"><Wordmark /></a>
+      {signedIn && <nav aria-label="Admin sections">
+        <a href="/admin" aria-current="page"><LayoutDashboard size={18} /> Overview</a>
+        <a href="#recent-orders"><ClipboardList size={18} /> Recent orders</a>
+        <a href="#exports"><Download size={18} /> Exports</a>
+      </nav>}
+    </aside>}
     <main className="ops-main">
-      <div className="ops-topbar"><div><Boxes size={17} /> <span>KiranaPulse</span> <span aria-hidden="true">/</span> <strong>{current?.label}</strong></div>
-        {signedIn && <form method="post" action="/api/session/logout"><input type="hidden" name="returnTo" value={path} /><button className="ops-secondary"><LogOut size={16} /> Sign out</button></form>}
+      <div className="ops-topbar">
+        <div>{admin ? <Boxes size={17} /> :
+          <a href={customer ? "/" : path} className="portal-brand" aria-label="KiranaPulse"><Wordmark /></a>}
+          <span className="portal-name">{!admin && <PortalIcon size={16} />}{label}</span></div>
+        <div className="portal-actions">
+          {customer && <a className="ops-secondary" href="/"><ShoppingBag size={16} /> Browse groceries</a>}
+          {signedIn && <form method="post" action="/api/session/logout"><input type="hidden" name="returnTo" value={path} /><button className="ops-secondary"><LogOut size={16} /> Sign out</button></form>}
+        </div>
       </div>
       <div className="ops-body">
         <header className="ops-heading"><h1>{title}</h1><p>{description}</p></header>

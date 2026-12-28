@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Script from "next/script";
 import { api, Order, orderStatus } from "../mesh-client";
-import { Boxes, ClipboardList, Network, PackageCheck, Search } from "lucide-react";
+import { ClipboardList, Network, Search, ShoppingBag } from "lucide-react";
 import { OperationsShell } from "../operations-shell";
 
 const views = {
@@ -11,6 +11,11 @@ const views = {
   seller: { label: "Selling shop", endpoint: "merchant/orders", path: "/seller", description: "Prepare orders, request missing stock, and update fulfillment." },
   partner: { label: "Partner offers", endpoint: "partner/offers", path: "/partner", description: "Respond to nearby shops and review your settlement." },
 } as const;
+
+const productImages: Record<string, string> = {
+  "aashirvaad-atta-1kg": "/groceries/atta.webp",
+  "ponni-rice-1kg": "/groceries/rice.webp",
+};
 
 type View = keyof typeof views;
 type Offer = { id: string; sku: string; name: string; quantity: number; expires_at: string; selling_store: string };
@@ -125,18 +130,9 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
     .some((value) => value.toLowerCase().includes(query)));
   const shownOffers = offers.filter((offer) => [offer.name, offer.sku, offer.selling_store]
     .some((value) => value.toLowerCase().includes(query)));
-  const sourcing = orders.filter((order) => order.status === "sourcing").length;
-  const open = orders.filter((order) => ["confirmed", "ready"].includes(order.status)).length;
-  const completed = orders.filter((order) => order.status === "completed").length;
-  const metrics = view === "partner"
-    ? [{ label: "Active requests", value: offers.length, icon: Network },
-      { label: "Settlement entries", value: settlement.length, icon: PackageCheck }]
-    : [{ label: "Checking stock", value: sourcing, icon: Network },
-      { label: "In fulfillment", value: open, icon: Boxes },
-      { label: "Completed", value: completed, icon: PackageCheck }];
-
   return <OperationsShell path={views[view].path} title={views[view].label}
-    description={views[view].description} signedIn={error === ""}>
+    description={views[view].description} signedIn={error === "" || error?.startsWith("Sign in with an account") === true ||
+      error?.startsWith("Use a customer account") === true}>
     {view === "customer" && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
     {notice && <p role="status" className="ops-notice">{notice}</p>}
     {error === null ? <p role="status">Loading your workspace…</p> :
@@ -145,16 +141,14 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
         <h2>Sign in</h2>
         {signInFailed && <p role="alert">Sign-in couldn’t be completed. Please try again.</p>}
         <a className="primary" href={`/api/session?returnTo=${encodeURIComponent(views[view].path)}`}>Continue to secure sign-in</a>
-      </section> : error ? <p role="alert">{error}</p> : <>
-        <dl className="ops-metrics">{metrics.map(({ label, value, icon: Icon }) => <div key={label}>
-          <dt><Icon size={17} /> {label}</dt><dd>{value}</dd>
-        </div>)}</dl>
-        <div className="ops-section-heading"><h2>{view === "partner" ? "Request inbox" : view === "seller" ? "Order queue" : "Your orders"}</h2>
+      </section> : error ? <section className="workspace-card sign-in"><p role="alert">{error}</p>
+        <a className="ops-secondary" href={`/api/session?returnTo=${encodeURIComponent(views[view].path)}`}>Switch account</a></section> : <>
+        <div className="ops-section-heading">{view !== "customer" && <h2>{view === "partner" ? "Request inbox" : "Order queue"}</h2>}
         <label className="search"><Search size={16} /><input aria-label={view === "partner" ? "Search requests" : "Search orders"}
           value={search} onChange={(event) => setSearch(event.target.value)}
           placeholder={view === "partner" ? "SKU or shop" : "Order or product"} /></label>
         </div>
-        {view !== "partner" && <div className="ops-filters" aria-label="Filter orders by status">
+        {view === "seller" && <div className="ops-filters" aria-label="Filter orders by status">
           {([["all", "All orders"], ["sourcing", "Needs stock"], ["fulfillment", "In fulfillment"],
             ["completed", "Completed"]] as const).map(([value, label]) =>
               <button className="ops-secondary" key={value} aria-pressed={filter === value}
@@ -181,7 +175,10 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
             <strong>{new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(order.total_paise / 100)}</strong></div>
           <h2><span className={`ops-badge ${order.status === "sourcing" ? "ops-warning" : ""}`}>{orderStatus[order.status]}</span></h2>
           {order.payment_status === "test_paid" && <p>Test payment confirmed</p>}
-          <ul className="ops-items">{order.items.map((item) => <li key={item.sku}><span>{item.quantity} × {item.name}</span>
+          <ul className="ops-items">{order.items.map((item) => <li key={item.sku}><span className="order-item">
+            {view === "customer" && <span className="order-item-photo">{productImages[item.sku] ?
+              <img src={productImages[item.sku]} alt="" /> : <ShoppingBag size={18} />}</span>}
+            <span>{item.quantity} × {item.name}</span></span>
             {!item.reserved && order.status === "sourcing" && <span className="ops-badge ops-warning">Needs partner stock</span>}</li>)}</ul>
           {view === "seller" && order.status === "confirmed" && <p className="ops-hint">All items are reserved. Continue with {order.fulfillment === "pickup" ? "pickup" : "delivery"}.</p>}
           <div className="ops-card-actions">

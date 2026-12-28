@@ -36,6 +36,18 @@ class Checkout(BaseModel):
     items: list[BasketLine] = Field(min_length=1, max_length=50)
 
 
+def require_customer(db, user_id):
+    team_account = db.execute(
+        """
+        SELECT 1 FROM merchant_memberships WHERE user_id = %s
+        UNION ALL SELECT 1 FROM platform_admins WHERE user_id = %s
+        LIMIT 1
+        """, (user_id, user_id),
+    ).fetchone()
+    if team_account:
+        raise HTTPException(403, "Use a customer account for shopping and order history")
+
+
 def read_order(db, order_id: UUID):
     order = db.execute(
         """
@@ -68,6 +80,7 @@ def checkout(payload: Checkout, user_id: Annotated[UUID, Depends(current_user)])
         raise HTTPException(422, "Each SKU must appear once")
 
     with connect() as db:
+        require_customer(db, user_id)
         # Serialize duplicate requests before touching inventory.
         db.execute(
             "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
@@ -133,6 +146,7 @@ def checkout(payload: Checkout, user_id: Annotated[UUID, Depends(current_user)])
 @router.get("/orders/{order_id}")
 def get_order(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_customer(db, user_id)
         visible = db.execute(
             "SELECT 1 FROM orders WHERE id = %s AND customer_id = %s",
             (order_id, user_id),
@@ -145,6 +159,7 @@ def get_order(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
 @router.get("/orders")
 def list_orders(user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_customer(db, user_id)
         visible = db.execute(
             "SELECT id FROM orders WHERE customer_id = %s ORDER BY created_at DESC LIMIT 100",
             (user_id,),
@@ -155,6 +170,7 @@ def list_orders(user_id: Annotated[UUID, Depends(current_user)]):
 @router.post("/orders/{order_id}/cancel")
 def cancel_order(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
+        require_customer(db, user_id)
         order = db.execute(
             "SELECT status FROM orders WHERE id = %s AND customer_id = %s FOR UPDATE",
             (order_id, user_id),

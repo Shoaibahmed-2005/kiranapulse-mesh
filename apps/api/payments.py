@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from checkout import connect, current_user
+from checkout import connect, current_user, require_customer
 
 router = APIRouter()
 
@@ -38,6 +38,7 @@ def provider(path, payload=None):
 
 
 def payable_order(db, order_id, user_id):
+    require_customer(db, user_id)
     row = db.execute(
         "SELECT status, total_paise FROM orders WHERE id = %s AND customer_id = %s FOR UPDATE",
         (order_id, user_id),

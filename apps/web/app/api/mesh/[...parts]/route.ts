@@ -24,7 +24,9 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
   if (!base) return NextResponse.json({ detail: "Order service is not configured" }, { status: 503 });
 
   try {
-    const result = await fetch(new URL(`/${path}`, base), {
+    const upstream = new URL(`/${path}`, base);
+    if (partnerSettlement) upstream.searchParams.set("role", "partner");
+    const result = await fetch(upstream, {
       method: request.method,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: request.method === "POST" ? await request.text() : undefined,

@@ -54,7 +54,7 @@ export default async function AdminPage() {
           .map(([label, total, Icon]) => <div key={label}><dt><Icon size={17} /> {label}</dt><dd>{total}</dd></div>)}
       </dl>
       <div className="ops-admin-grid">
-        <section className="workspace-card">
+        <section className="workspace-card" id="recent-orders">
           <h2>Recent orders</h2>
           {summary.recent_orders.length ? <div className="ops-table-scroll"><table className="ops-table">
             <thead><tr><th>Order</th><th>Store</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead>
@@ -75,7 +75,7 @@ export default async function AdminPage() {
               <div><dt>Active partner offers</dt><dd>{summary.active_offers}</dd></div>
               <div><dt>In fulfillment</dt><dd>{summary.fulfillment_orders}</dd></div></dl>
           </section>
-          <section className="workspace-card">
+          <section className="workspace-card" id="exports">
             <h2>Export centre</h2>
             <div className="ops-export">
               {([["customers", "Customers"], ["selling-stores", "Selling stores"], ["partners", "Partners"]] as const)

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Boxes, Carrot, ChevronDown, CircleHelp, MapPin, Milk, Minus, Plus, Search, ShoppingBag, Sprout, Wheat, X } from "lucide-react";
+import { ArrowRight, Boxes, Carrot, ChevronDown, CircleHelp, ClipboardList, MapPin, Milk, Minus, Plus, Search, ShoppingBag, Sprout, Wheat, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Wordmark } from "./wordmark";
 import { api, type Order } from "./mesh-client";
@@ -108,6 +108,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
         <form className="search" role="search" onSubmit={(event) => { event.preventDefault(); document.getElementById("shelves")?.scrollIntoView(); }}>
           <Search size={20} /><input aria-label="Search groceries" placeholder="Search atta, rice, milk…" value={query} onChange={(event) => setQuery(event.target.value)} />
         </form>
+        <a className="shop-order-link" href="/orders"><ClipboardList size={18} /><span>My orders</span></a>
         <button className="bag" onClick={() => dialog.current?.showModal()}><ShoppingBag size={18} /> <span>Basket</span> <b>{quantity}</b></button>
       </div>
     </header>
@@ -127,12 +128,19 @@ export function Storefront({ store, storeSlug, products, preview }: {
         </article>)}</div> : <p className="empty">{preview && storeSlug !== "senthil-stores" ?
           "This catalogue is unavailable. Choose another shop or try again." : "No groceries match your search."}</p>}
       </section>
-      <footer><Sprout size={17} /> KiranaPulse <nav className="workspace-links" aria-label="KiranaPulse portals"><a href="/orders">My orders</a><a href="/seller">Selling shop</a><a href="/partner">Partner offers</a></nav>{preview && <span>Catalogue preview</span>}</footer>
+      <footer><Sprout size={17} /> KiranaPulse <nav className="workspace-links" aria-label="Shopping"><a href="/orders">My orders</a></nav>{preview && <span>Catalogue preview</span>}</footer>
     </main>
+    {quantity > 0 && <aside className="mobile-basket" aria-label="Basket summary">
+      <div><strong>{rupees(total)}</strong><small>{quantity} {quantity === 1 ? "item" : "items"}</small></div>
+      <button onClick={() => dialog.current?.showModal()}>View basket <ArrowRight size={17} /></button>
+    </aside>}
     <dialog ref={dialog} className="panel">
       <div className="panel-heading"><h2>Your basket</h2><button className="icon" aria-label="Close basket" onClick={() => dialog.current?.close()}><X /></button></div>
       {selection.length ? <>
-        <ul className="basket-list">{selection.map((item) => <li key={item.sku}><div><b>{item.name}</b><small>{basket[item.sku]} × {rupees(item.price)}{item.availability === "relay" ? " · Partner confirmation needed" : ""}</small></div><button className="icon" aria-label={`Remove one ${item.name}`} onClick={() => change(item.sku, -1)}><Minus size={17} /></button></li>)}</ul>
+        <ul className="basket-list">{selection.map((item) => <li key={item.sku}><div className="order-item">
+          {item.image && <span className="order-item-photo"><img src={item.image} alt="" /></span>}
+          <div><b>{item.name}</b><small>{item.availability === "relay" ? "Partner confirmation needed · " : ""}{rupees(item.price)} each</small></div></div>
+          <div className="quantity"><button aria-label={`Remove one ${item.name}`} onClick={() => change(item.sku, -1)}><Minus size={15} /></button><span>{basket[item.sku]}</span><button aria-label={`Add one ${item.name}`} onClick={() => change(item.sku, 1)}><Plus size={15} /></button></div></li>)}</ul>
         <fieldset><legend>Fulfillment preference</legend><label><input type="radio" checked={method === "pickup"} onChange={() => setMethod("pickup")} /> Pickup at {store}</label><label><input type="radio" checked={method === "delivery"} onChange={() => setMethod("delivery")} /> Shop delivery, subject to availability</label></fieldset>
         <div className="total"><b>Estimated total</b><strong>{rupees(total)}</strong></div>
         {preview ? <p className="notice">Connect the store catalogue to place an order.</p> :
