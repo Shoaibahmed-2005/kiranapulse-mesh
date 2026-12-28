@@ -1,0 +1,91 @@
+import os
+from pathlib import Path
+
+import psycopg
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Query
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+from checkout import connect, router as checkout_router
+from distance import distance_meters
+from relay import router as relay_router
+
+app = FastAPI(title="KiranaPulse Mesh API")
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+app.include_router(checkout_router)
+app.include_router(relay_router)
+
+
+@app.get("/healthz")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/stores")
+def nearby_stores(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    radius_m: int = Query(default=5000, gt=0, le=25000),
+):
+    with connect() as connection:
+        rows = connection.execute(
+            "SELECT slug, name, latitude, longitude FROM stores"
+        ).fetchall()
+    ranked = []
+    for row in rows:
+        meters = distance_meters(lat, lng, float(row["latitude"]), float(row["longitude"]))
+        if meters <= radius_m:
+            ranked.append((meters, row["slug"], row["name"]))
+    ranked.sort()
+    return [
+        {"slug": slug, "name": name, "distance_m": round(meters)}
+        for meters, slug, name in ranked
+    ]
+
+
+class CatalogueItem(BaseModel):
+    sku: str
+    name: str
+    image_url: str | None
+    price_paise: int
+    in_stock: bool
+
+
+class Catalogue(BaseModel):
+    store: str
+    items: list[CatalogueItem]
+
+
+@app.get("/stores/{slug}/catalogue")
+def catalogue(slug: str) -> Catalogue:
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise HTTPException(503, "Catalogue database is not configured")
+
+    try:
+        password = os.getenv("DATABASE_PASSWORD")
+        options = {"password": password} if password is not None else {}
+        with psycopg.connect(
+            database_url, row_factory=dict_row, connect_timeout=3, **options
+        ) as connection:
+            rows = connection.execute(
+                """
+                SELECT s.name AS store, p.sku, p.name, p.image_url, i.price_paise,
+                       i.on_hand > i.reserved AS in_stock
+                FROM stores AS s
+                LEFT JOIN inventory AS i ON i.store_id = s.id
+                LEFT JOIN products AS p ON p.id = i.product_id
+                WHERE s.slug = %s
+                ORDER BY p.name, p.sku
+                """,
+                (slug,),
+            ).fetchall()
+    except psycopg.OperationalError as exc:
+        raise HTTPException(503, "Catalogue database is unavailable") from exc
+
+    if not rows:
+        raise HTTPException(404, "Store not found")
+    return Catalogue(
+        store=rows[0]["store"],
+        items=[CatalogueItem.model_validate(row) for row in rows if row["sku"] is not None],
+    )

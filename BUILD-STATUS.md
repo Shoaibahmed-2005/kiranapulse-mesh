@@ -1,0 +1,42 @@
+# KiranaPulse build checkpoint
+
+Read this alongside the [build plan](KiranaPulse-Build-Plan.pdf). It captures requirements added after the PDF. Resume here when Shoaib says “start again.”
+
+## Resume point
+
+- Bootstrap is in progress. The storefront preview, wordmark, catalogue API, local database setup, and membership schema are in place. The full order-to-ledger milestone is open.
+- The local `.env` is configured and `python scripts/setup-local-db.py` completed against Windows PostgreSQL. The catalogue API confirmed Senthil's atta stockout and Murugan's availability. Build authenticated checkout and atomic reservation next.
+- Build a responsive website with mobile and desktop acceptance checks. The packet-verification assignment is specified in [DANISH-HANDOFF.md](DANISH-HANDOFF.md).
+- Checkout and merchant relay endpoints now use PostgreSQL transactions. The local integration test covers concurrent reservation, retry, customer ownership, cancel-and-release, supplier privacy, wrong SKU, and successful partner acceptance. Next wire authenticated storefront and workspaces to these endpoints and add scheduled expiry, fulfillment, settlement, and payment.
+
+## Four experiences
+
+| Experience | Scope |
+| --- | --- |
+| Customer | Basket, pickup or shop delivery, test payment, and own order timeline |
+| Selling merchant | Own catalogue, orders, relay requests, and settlement |
+| Supplying partner | Assigned offers, packet verification, handoffs, and partner payables |
+| Platform admin | Platform activity, commission totals, and separate customer, selling-store, and partner exports |
+
+A single merchant can sell on one order and supply another. Store membership and the corresponding order or relay assignment determine access. Admin access is a separate grant. Test those checks at the API and preserve supplier privacy.
+
+## Razorpay and commission
+
+- Use Razorpay test mode. Create payment orders server-side, verify the returned payment signature and provider status, and bind the amount and IDs to the original order. Verify webhook signatures if enabled. Keep private keys server-side.
+- Commission replaces the earlier zero-platform-commission assumption. Agree on rate, calculation basis, and who pays before enabling it. Save the applied rule and amount in paise with the order. The supplier margin split is a separate entry.
+- Record test payment and commission once. All dashboards read from those persisted records. Label test earnings clearly. Test payment success, failure, mismatched amount, invalid signature, and duplicate callbacks.
+- Authorize and audit admin exports. Use separate dataset field allowlists and formula-safe CSV encoding. Test that customers and merchants cannot access any admin export.
+
+## Location, search, and filtering
+
+- Ask for browser geolocation after a customer chooses “Use my location.” Provide manual area selection when location is unavailable or declined. Use OpenStreetMap-based mapping or geocoding when appropriate. Browser permission is what supplies a device position.
+- Rank customer stores by distance and show availability or fulfillment filters. Use the selling store's coordinates for relay routing. Require the exact SKU and available quantity, restrict candidates to the 1 km service radius, and order eligible partners by distance with a stable tie-break.
+- Let the seller initiate a relay, then offer it to one partner at a time and advance on decline or expiry. Also allow a seller to select a specific eligible partner when operationally useful. Accept and reserve in one transaction. Keep customer coordinates off the supplying partner view.
+- Customer search covers shops and groceries. Seller search covers orders, inventory, and eligible partners. Partner search covers relay SKU, status, and deadline. The admin view filters exports and metrics by dataset and date.
+- `apps/api/distance.py` provides straight-line distance. Connect it to discovery and relay ranking in the next slice. Any future road-distance estimate should be labeled separately.
+
+## Verification to carry forward
+
+Latest passing checks: production Next.js build and TypeScript, Chrome at 390 px with category filter and basket controls, distance fixture ordering, a scratch PostgreSQL 18 catalogue check with setup run twice, and the same catalogue checks against the user's local PostgreSQL server.
+
+Check both fulfillment paths, cross-store denial, concurrent reservation contention, partner timeout and expiry, wrong-pack rejection, duplicate ledger writes, mobile presentation, and keyboard navigation.

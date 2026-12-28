@@ -1,0 +1,168 @@
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from checkout import connect, current_user, read_order
+from distance import distance_meters
+
+router = APIRouter()
+
+
+def offer_next(db, order_id, product_id):
+    pending = db.execute(
+        """
+        SELECT id FROM relay_attempts
+        WHERE order_id = %s AND product_id = %s AND status = 'offered'
+        """, (order_id, product_id),
+    ).fetchone()
+    if pending:
+        return pending["id"]
+    candidates = db.execute(
+        """
+        SELECT s.id, s.latitude, s.longitude, origin.latitude AS origin_lat,
+               origin.longitude AS origin_lng
+        FROM order_lines l
+        JOIN orders o ON o.id = l.order_id
+        JOIN stores origin ON origin.id = o.store_id
+        JOIN inventory i ON i.product_id = l.product_id
+        JOIN stores s ON s.id = i.store_id
+        WHERE l.order_id = %s AND l.product_id = %s AND l.reserved_store_id IS NULL
+          AND o.status = 'sourcing' AND s.id <> o.store_id AND i.on_hand - i.reserved >= l.quantity
+          AND NOT EXISTS (
+              SELECT 1 FROM relay_attempts r
+              WHERE r.order_id = l.order_id AND r.product_id = l.product_id AND r.partner_id = s.id
+          )
+        """, (order_id, product_id),
+    ).fetchall()
+    ranked = sorted(
+        (distance_meters(float(row["origin_lat"]), float(row["origin_lng"]),
+                         float(row["latitude"]), float(row["longitude"])), row["id"])
+        for row in candidates
+    )
+    if not ranked or ranked[0][0] > 1000:
+        return None
+    attempt = uuid4()
+    db.execute(
+        """
+        INSERT INTO relay_attempts (id, order_id, product_id, partner_id, status, expires_at)
+        VALUES (%s, %s, %s, %s, 'offered', clock_timestamp() + interval '30 seconds')
+        """, (attempt, order_id, product_id, ranked[0][1]),
+    )
+    return attempt
+
+
+@router.get("/merchant/orders")
+def merchant_orders(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        visible = db.execute(
+            """
+            SELECT o.id FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id
+            WHERE m.user_id = %s ORDER BY o.created_at DESC LIMIT 100
+            """, (user_id,),
+        ).fetchall()
+        return [read_order(db, row["id"]) for row in visible]
+
+
+@router.post("/merchant/orders/{order_id}/source")
+def source(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        order = db.execute(
+            """
+            SELECT o.status FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id
+            WHERE o.id = %s AND m.user_id = %s FOR UPDATE OF o
+            """, (order_id, user_id),
+        ).fetchone()
+        if not order:
+            raise HTTPException(404, "Order not found")
+        if order["status"] != "sourcing":
+            raise HTTPException(409, "Order is not awaiting partner stock")
+        db.execute(
+            """
+            UPDATE relay_attempts SET status = 'expired'
+            WHERE order_id = %s AND status = 'offered' AND expires_at <= clock_timestamp()
+            """, (order_id,),
+        )
+        lines = db.execute(
+            "SELECT product_id FROM order_lines WHERE order_id = %s AND reserved_store_id IS NULL",
+            (order_id,),
+        ).fetchall()
+        return {"attempts": [offer_next(db, order_id, line["product_id"]) for line in lines]}
+
+
+@router.get("/partner/offers")
+def offers(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        return db.execute(
+            """
+            SELECT r.id, p.sku, p.name, l.quantity, r.expires_at, s.name AS selling_store
+            FROM relay_attempts r
+            JOIN merchant_memberships m ON m.store_id = r.partner_id
+            JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
+            JOIN products p ON p.id = r.product_id
+            JOIN orders o ON o.id = r.order_id
+            JOIN stores s ON s.id = o.store_id
+            WHERE m.user_id = %s AND r.status = 'offered' AND r.expires_at > clock_timestamp()
+            ORDER BY r.expires_at
+            """, (user_id,),
+        ).fetchall()
+
+
+class Decision(BaseModel):
+    action: Literal["accept", "decline"]
+    verified_sku: str | None = None
+
+
+@router.post("/partner/offers/{attempt_id}/decision")
+def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        order = db.execute(
+            """
+            SELECT o.id, o.status FROM relay_attempts r JOIN orders o ON o.id = r.order_id
+            JOIN merchant_memberships m ON m.store_id = r.partner_id
+            WHERE r.id = %s AND m.user_id = %s FOR UPDATE OF o
+            """, (attempt_id, user_id),
+        ).fetchone()
+        if not order:
+            raise HTTPException(404, "Offer not found")
+        attempt = db.execute(
+            """
+            SELECT r.status, r.product_id, r.partner_id, p.sku, l.quantity,
+                   r.expires_at <= clock_timestamp() AS expired
+            FROM relay_attempts r JOIN products p ON p.id = r.product_id
+            JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
+            WHERE r.id = %s
+            """, (attempt_id,),
+        ).fetchone()
+        if attempt["status"] != "offered" or order["status"] != "sourcing":
+            raise HTTPException(409, "Offer is no longer open")
+        status = "expired" if attempt["expired"] else "declined"
+        if decision.action == "accept" and not attempt["expired"]:
+            if decision.verified_sku != attempt["sku"]:
+                raise HTTPException(422, "Confirmed packet must match the requested SKU")
+            quantity = attempt["quantity"]
+            updated = db.execute(
+                """
+                UPDATE inventory SET reserved = reserved + %s
+                WHERE store_id = %s AND product_id = %s AND on_hand - reserved >= %s
+                """, (quantity, attempt["partner_id"], attempt["product_id"], quantity),
+            )
+            if updated.rowcount:
+                status = "accepted"
+                db.execute(
+                    "UPDATE order_lines SET reserved_store_id = %s WHERE order_id = %s AND product_id = %s",
+                    (attempt["partner_id"], order["id"], attempt["product_id"]),
+                )
+                db.execute(
+                    """
+                    UPDATE orders SET status = 'confirmed'
+                    WHERE id = %s AND NOT EXISTS (
+                        SELECT 1 FROM order_lines WHERE order_id = %s AND reserved_store_id IS NULL
+                    )
+                    """, (order["id"], order["id"]),
+                )
+        db.execute("UPDATE relay_attempts SET status = %s WHERE id = %s", (status, attempt_id))
+        if status != "accepted":
+            offer_next(db, order["id"], attempt["product_id"])
+        return {"status": status}

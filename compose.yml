@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: kiranapulse
+      POSTGRES_USER: kiranapulse
+      POSTGRES_PASSWORD: local-development-only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./supabase/migrations/0001_catalogue.sql:/docker-entrypoint-initdb.d/01-catalogue.sql:ro
+      - ./supabase/migrations/0002_identities.sql:/docker-entrypoint-initdb.d/02-identities.sql:ro
+      - ./supabase/migrations/0003_checkout.sql:/docker-entrypoint-initdb.d/03-checkout.sql:ro
+      - ./supabase/migrations/0004_relays.sql:/docker-entrypoint-initdb.d/04-relays.sql:ro
+      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/99-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kiranapulse", "-d", "kiranapulse"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./apps/api
+    environment:
+      DATABASE_URL: postgresql://kiranapulse:local-development-only@db:5432/kiranapulse
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+volumes:
+  pgdata:
