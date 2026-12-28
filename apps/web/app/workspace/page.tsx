@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Script from "next/script";
 import { api, Order, orderStatus } from "../mesh-client";
 import { Wordmark } from "../wordmark";
@@ -81,12 +81,6 @@ export default function Workspace() {
     }
   }
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    await change("/api/session", "POST", { email: fields.get("email"), password: fields.get("password") });
-  }
-
   async function verifyPayment(orderId: string, proof: Record<string, string>) {
     setPaymentProof({ orderId, proof });
     setPending(true);
@@ -131,19 +125,17 @@ export default function Workspace() {
   return <main className="wrap workspace">
     <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
     <header className="workspace-heading"><a href="/" aria-label="Return to grocery storefront"><Wordmark /></a>
-      <button className="add" disabled={pending} onClick={() => change("/api/session", "DELETE")}>Sign out</button></header>
+      <form method="post" action="/api/session/logout"><button className="add">Sign out</button></form></header>
     <h1>{views[view].label}</h1>
     <nav className="filters" aria-label="Order workspaces">
       {(Object.keys(views) as View[]).map((key) => <button key={key} aria-pressed={view === key}
         onClick={() => { setView(key); setOrders([]); setOffers([]); setSettlement([]); setNotice(""); }}>{views[key].label}</button>)}
     </nav>
     {error === "Sign in first" || error === "Session is invalid or expired" ?
-      <form className="workspace-card sign-in" onSubmit={signIn}>
+      <section className="workspace-card sign-in">
         <h2>Sign in</h2>
-        <label>Email <input type="email" name="email" required autoComplete="username" /></label>
-        <label>Password <input type="password" name="password" required autoComplete="current-password" /></label>
-        <button className="primary" disabled={pending}>Sign in</button>
-      </form> : error ? <p role="alert">{error}</p> : <>
+        <a className="primary" href="/api/session">Continue with secure sign-in</a>
+      </section> : error ? <p role="alert">{error}</p> : <>
         <label className="search"><span>Search</span><input value={search} onChange={(event) => setSearch(event.target.value)}
           placeholder={view === "partner" ? "SKU or shop" : "Order or product"} /></label>
         {view === "partner" ? shownOffers.map((offer) => <article className="workspace-card" key={offer.id}>

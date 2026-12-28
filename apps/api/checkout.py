@@ -1,42 +1,15 @@
 import os
 from typing import Annotated, Literal
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
-import json
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
+from auth import current_user
+
 router = APIRouter()
-bearer = HTTPBearer(auto_error=False)
-
-
-def current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> UUID:
-    if credentials is None:
-        raise HTTPException(401, "Sign in first", headers={"WWW-Authenticate": "Bearer"})
-    url = os.getenv("SUPABASE_URL")
-    key = os.getenv("SUPABASE_ANON_KEY")
-    if not url or not key:
-        raise HTTPException(503, "Sign-in provider is not configured")
-    request = Request(
-        f"{url.rstrip('/')}/auth/v1/user",
-        headers={"apikey": key, "Authorization": f"Bearer {credentials.credentials}"},
-    )
-    try:
-        with urlopen(request, timeout=5) as response:
-            return UUID(json.load(response)["id"])
-    except HTTPError as exc:
-        if exc.code in {400, 401, 403}:
-            raise HTTPException(401, "Session is invalid or expired") from exc
-        raise HTTPException(503, "Sign-in provider is unavailable") from exc
-    except (URLError, TimeoutError, KeyError, ValueError) as exc:
-        raise HTTPException(503, "Sign-in provider is unavailable") from exc
 
 
 def connect():

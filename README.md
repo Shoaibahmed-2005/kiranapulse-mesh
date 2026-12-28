@@ -10,11 +10,11 @@ Read the [build checkpoint](BUILD-STATUS.md) for the current product flow, build
 
 Run `npm install` and `npm run dev` from `apps/web`, then open `http://localhost:3000`. Set `API_URL=http://127.0.0.1:8000` in the frontend process environment to read the real local catalogue. The preview catalogue is used when the API is unavailable. Basket and fulfillment picks are local to the page at this stage.
 
-For authenticated checkout, configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the API's root `.env` and separately in the web runtime environment. For deployed HTTPS, set `SECURE_COOKIES=true` in the web environment. Use `/workspace` to sign in with an existing project user. To act as a seller or supplier, that user's Supabase UUID must be granted a row in `merchant_memberships` for the corresponding store. Run `python apps/api/relay_worker.py` alongside the API outside Docker to move expired offers to the next partner.
+For authenticated checkout, follow the [Cognito and RDS setup](infra/aws/README.md). Use `/workspace` to sign in with a Cognito user. To act as a seller or supplier, that user's Cognito subject must have a row in `merchant_memberships` for the corresponding store. Run `python apps/api/relay_worker.py` alongside the API outside Docker to move expired offers to the next partner.
 
 Run the backend integration checks against the initialized local database with `$env:PYTHONPATH='apps/api'; python scripts/test-checkout.py`. Tests create and remove temporary shops and orders.
 
-Platform admins sign in via `/workspace`, then open `/admin`. Grant the relevant Supabase user UUID in `platform_admins`. The admin dashboard shows order activity and test commission, with audited CSV downloads for customers, selling stores, and partners.
+Platform admins sign in via `/workspace`, then open `/admin`. Grant the relevant Cognito subject in `platform_admins`. The admin dashboard shows order activity and test commission, with audited CSV downloads for customers, selling stores, and partners.
 
 For a real Razorpay sandbox run, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the API environment. Only test-mode keys are accepted. Set `TEST_COMMISSION_BPS` once the test rate is agreed. The default is zero. Customers can open test checkout from a confirmed order. A payment affects reporting only after the backend checks the signature and provider capture. If verification is temporarily pending, the customer can retry from the order screen before leaving the page. Orders with a payment attempt require manual resolution for cancellation in this build.
 

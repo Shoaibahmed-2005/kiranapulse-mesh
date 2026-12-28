@@ -34,6 +34,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r apps/api/requirements.txt 'httpx>=0.28,<1'
       - run: python scripts/setup-local-db.py
+      - run: python scripts/test-auth.py
       - run: python scripts/test-checkout.py
   web:
     runs-on: ubuntu-latest
