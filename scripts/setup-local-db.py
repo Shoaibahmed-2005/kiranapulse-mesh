@@ -36,7 +36,7 @@ def main() -> None:
                     filename text PRIMARY KEY
                 )
                 """)
-            for migration in sorted((root / "supabase/migrations").glob("*.sql")):
+            for migration in sorted((root / "database/migrations").glob("*.sql")):
                 with database.transaction():
                     database.execute("LOCK TABLE local_schema_migrations IN EXCLUSIVE MODE")
                     applied = database.execute(
@@ -48,7 +48,7 @@ def main() -> None:
                         database.execute(
                             "INSERT INTO local_schema_migrations VALUES (%s)", (migration.name,)
                         )
-            database.execute((root / "supabase/seed.sql").read_text(encoding="utf-8"))
+            database.execute((root / "database/seed.sql").read_text(encoding="utf-8"))
     except psycopg.OperationalError:
         raise SystemExit("PostgreSQL connection failed. Check the server, user, port, and password.")
     print("KiranaPulse catalogue schema and demo data are ready.")

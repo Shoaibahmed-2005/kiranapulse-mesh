@@ -1,6 +1,6 @@
 # KiranaPulse Mesh
 
-Read [BUILD-STATUS.md](BUILD-STATUS.md) for the current checkpoint and requirements added after the build-plan PDF.
+Read [build status](docs/build-status.md) for the current checkpoint and requirements added after the build-plan PDF.
 
 Read README.md before implementing a milestone. If the local build-plan PDF is available, consult it for the overall sequence. Work through one complete vertical slice at a time and record the commands that verify it.
 
