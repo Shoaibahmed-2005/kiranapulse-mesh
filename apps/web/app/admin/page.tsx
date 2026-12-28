@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
-import { Wordmark } from "../wordmark";
+import { ArrowDownToLine, ClipboardList, Coins, Network, PackageCheck, Store, Users } from "lucide-react";
+import { OperationsShell } from "../operations-shell";
 import { portalCookie } from "../api/session/settings";
+import { orderStatus, type Order } from "../mesh-client";
 
 type Summary = {
   customers: number;
@@ -8,8 +10,17 @@ type Summary = {
   orders: number;
   completed_orders: number;
   accepted_relays: number;
+  active_offers: number;
+  sourcing_orders: number;
+  fulfillment_orders: number;
   test_earnings_paise: number;
+  recent_orders: { reference: string; store: string; status: Order["status"]; fulfillment: string;
+    total_paise: number; created_at: string; test_paid: boolean }[];
 };
+
+const money = (paise: number) => new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR",
+}).format(paise / 100);
 
 async function loadSummary(token: string): Promise<{ summary?: Summary; message?: string }> {
   try {
@@ -31,26 +42,48 @@ async function loadSummary(token: string): Promise<{ summary?: Summary; message?
 export default async function AdminPage() {
   const token = (await cookies()).get(portalCookie("/admin"))?.value;
   const { summary, message } = token ? await loadSummary(token) : { message: "Sign in to continue." };
-  return <main className="wrap workspace">
-    <header className="workspace-heading"><a href="/" aria-label="Return to storefront"><Wordmark /></a>
-      {token && <form method="post" action="/api/session/logout"><input name="returnTo" type="hidden" value="/admin" /><button className="add">Sign out</button></form>}</header>
-    <h1>Platform activity</h1>
+  return <OperationsShell path="/admin" title="Operations overview"
+    description="Monitor orders, partner activity and test commission across the KiranaPulse network." signedIn={Boolean(token)}>
     {!summary ? <section className="workspace-card sign-in"><p>{message}</p>
       <a className="primary" href="/api/session?returnTo=%2Fadmin">Continue to admin sign-in</a></section> : <>
-      <dl className="admin-metrics">
-        {([["Customers", summary.customers], ["Stores", summary.stores], ["Orders", summary.orders],
-          ["Completed orders", summary.completed_orders], ["Accepted relays", summary.accepted_relays],
-          ["Test commission", new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(summary.test_earnings_paise / 100)]] as const)
-          .map(([label, total]) => <div className="workspace-card" key={label}><dt>{label}</dt><dd>{total}</dd></div>)}
+      <dl className="ops-metrics">
+        {([["Orders", summary.orders, ClipboardList], ["Completed", summary.completed_orders, PackageCheck],
+          ["Customers", summary.customers, Users], ["Stores", summary.stores, Store],
+          ["Accepted relays", summary.accepted_relays, Network],
+          ["Test commission", money(summary.test_earnings_paise), Coins]] as const)
+          .map(([label, total, Icon]) => <div key={label}><dt><Icon size={17} /> {label}</dt><dd>{total}</dd></div>)}
       </dl>
-      <section className="workspace-card">
-        <h2>Export data</h2>
-        <div className="workspace-actions">
-          <a className="add" href="/api/mesh/admin/exports/customers">Customers CSV</a>
-          <a className="add" href="/api/mesh/admin/exports/selling-stores">Selling stores CSV</a>
-          <a className="add" href="/api/mesh/admin/exports/partners">Partners CSV</a>
+      <div className="ops-admin-grid">
+        <section className="workspace-card">
+          <h2>Recent orders</h2>
+          {summary.recent_orders.length ? <div className="ops-table-scroll"><table className="ops-table">
+            <thead><tr><th>Order</th><th>Store</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead>
+            <tbody>{summary.recent_orders.map((order) => <tr key={order.reference}>
+              <td><strong>#{order.reference}</strong><small>{new Intl.DateTimeFormat("en-IN", {
+                dateStyle: "medium", timeZone: "Asia/Kolkata",
+              }).format(new Date(order.created_at))}</small></td>
+              <td>{order.store}<small>{order.fulfillment === "pickup" ? "Pickup" : "Delivery"}</small></td>
+              <td><span className={`ops-badge ${order.status === "sourcing" ? "ops-warning" : ""}`}>{orderStatus[order.status]}</span></td>
+              <td>{order.test_paid ? "Test paid" : "Unpaid"}</td><td>{money(order.total_paise)}</td>
+            </tr>)}</tbody>
+          </table></div> : <p className="ops-hint">New orders will appear here.</p>}
+        </section>
+        <div>
+          <section className="workspace-card">
+            <h2>Open work</h2>
+            <dl className="ops-queue"><div><dt>Checking partner stock</dt><dd>{summary.sourcing_orders}</dd></div>
+              <div><dt>Active partner offers</dt><dd>{summary.active_offers}</dd></div>
+              <div><dt>In fulfillment</dt><dd>{summary.fulfillment_orders}</dd></div></dl>
+          </section>
+          <section className="workspace-card">
+            <h2>Export centre</h2>
+            <div className="ops-export">
+              {([["customers", "Customers"], ["selling-stores", "Selling stores"], ["partners", "Partners"]] as const)
+                .map(([slug, label]) => <a className="ops-secondary" key={slug} href={`/api/mesh/admin/exports/${slug}`}>{label} CSV <ArrowDownToLine size={16} /></a>)}
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </>}
-  </main>;
+  </OperationsShell>;
 }

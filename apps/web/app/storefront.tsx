@@ -117,7 +117,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
         <div className="filters" aria-label="Product categories">{filters.map(({ name, icon: Icon }) => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><Icon size={18} /> {name}</button>)}</div>
         {visible.length ? <div className="products">{visible.map((item) => <article className="product" key={item.sku}>
           <div className="product-image">{item.image ? <img src={item.image} alt="" /> : <ShoppingBag size={48} />}
-            {item.availability === "relay" && <span className="relay">Partner stock check</span>}
+            {item.availability === "relay" && <span className="relay">Out here · partner stock check</span>}
           </div>
           <div className="product-info"><span className="size">{item.size ?? item.category}</span><h3>{item.name}</h3>
             <div className="product-bottom"><strong>{rupees(item.price)}</strong>{basket[item.sku] > 0 ?

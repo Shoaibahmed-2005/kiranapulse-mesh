@@ -55,17 +55,31 @@ def spreadsheet_cell(value):
 def summary(user_id: Annotated[UUID, Depends(current_user)]):
     with connect() as db:
         require_admin(db, user_id)
-        return db.execute(
+        summary = db.execute(
             """
             SELECT count(DISTINCT customer_id) AS customers, count(*) AS orders,
                    count(*) FILTER (WHERE status = 'completed') AS completed_orders,
                    (SELECT count(*) FROM stores) AS stores,
                    (SELECT count(*) FROM relay_attempts WHERE status = 'accepted') AS accepted_relays,
+                   count(*) FILTER (WHERE status = 'sourcing') AS sourcing_orders,
+                   count(*) FILTER (WHERE status IN ('confirmed', 'ready')) AS fulfillment_orders,
+                   (SELECT count(*) FROM relay_attempts WHERE status = 'offered'
+                    AND expires_at > clock_timestamp()) AS active_offers,
                    (SELECT COALESCE(sum(commission_paise), 0)::bigint FROM test_payments
                     WHERE captured_at IS NOT NULL) AS test_earnings_paise
             FROM orders
             """
         ).fetchone()
+        summary["recent_orders"] = db.execute(
+            """
+            SELECT left(o.id::text, 8) AS reference, s.name AS store, o.status, o.fulfillment,
+                   o.total_paise, o.created_at, p.captured_at IS NOT NULL AS test_paid
+            FROM orders o JOIN stores s ON s.id = o.store_id
+            LEFT JOIN test_payments p ON p.order_id = o.id
+            ORDER BY o.created_at DESC, o.id DESC LIMIT 10
+            """
+        ).fetchall()
+        return summary
 
 
 @router.get("/exports/{dataset}")

@@ -154,7 +154,11 @@ def main():
             assert client.get("/admin/summary").status_code == 403
             assert client.get("/admin/exports/customers").status_code == 403
             app.dependency_overrides[current_user] = lambda: admin
-            assert client.get("/admin/summary").json()["completed_orders"] >= 2
+            summary = client.get("/admin/summary").json()
+            assert summary["completed_orders"] >= 2
+            row = next(row for row in summary["recent_orders"] if row["reference"] == delivery["id"][:8])
+            assert row["test_paid"] and row["status"] == "completed"
+            assert set(row) == {"reference", "store", "status", "fulfillment", "total_paise", "created_at", "test_paid"}
             for dataset, header in (
                 ("customers", "customer_id,orders,completed_orders"),
                 ("selling-stores", "slug,name,orders,completed_orders"),
