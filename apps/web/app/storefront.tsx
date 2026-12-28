@@ -26,16 +26,23 @@ const rupees = (amount: number) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", maximumFractionDigits: 2, minimumFractionDigits: 0,
 }).format(amount);
 
-export function Storefront({ store, products, preview }: { store: string; products: Product[]; preview: boolean }) {
+type NearbyStore = { slug: string; name: string; distance_m: number };
+
+export function Storefront({ store, storeSlug, products, preview }: {
+  store: string; storeSlug: string; products: Product[]; preview: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [basket, setBasket] = useState<Record<string, number>>({});
   const [method, setMethod] = useState<"pickup" | "delivery">("pickup");
   const [placing, setPlacing] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  const [stores, setStores] = useState<NearbyStore[]>([]);
+  const [discoveryMessage, setDiscoveryMessage] = useState("");
   const request = useRef<{ basket: string; id: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
+  const location = useRef<HTMLDialogElement>(null);
   const selection = products.filter((item) => basket[item.sku] > 0);
   const quantity = selection.reduce((sum, item) => sum + basket[item.sku], 0);
   const total = selection.reduce((sum, item) => sum + item.price * basket[item.sku], 0);
@@ -48,6 +55,31 @@ export function Storefront({ store, products, preview }: { store: string; produc
     setBasket((current) => ({ ...current, [sku]: Math.max(0, (current[sku] ?? 0) + amount) }));
   }
 
+  async function findStores(lat: number, lng: number) {
+    setStores([]);
+    setDiscoveryMessage("Finding stores…");
+    try {
+      const result = await api<NearbyStore[]>(`/api/stores?lat=${lat}&lng=${lng}`);
+      setStores(result);
+      setDiscoveryMessage(result.length ? "" : "No stores found within 5 km.");
+    } catch {
+      setDiscoveryMessage("Nearby stores are unavailable. Try again shortly.");
+    }
+  }
+
+  function findByLocation() {
+    if (!navigator.geolocation) {
+      setDiscoveryMessage("Location is unavailable. Choose Triplicane to browse the demo area.");
+      return;
+    }
+    setDiscoveryMessage("Waiting for location permission…");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { void findStores(coords.latitude, coords.longitude); },
+      () => setDiscoveryMessage("Couldn't get your location. Choose Triplicane to browse the demo area."),
+      { timeout: 7000, maximumAge: 60000 },
+    );
+  }
+
   async function placeOrder() {
     setPlacing(true);
     setCheckoutError("");
@@ -58,7 +90,7 @@ export function Storefront({ store, products, preview }: { store: string; produc
     }
     try {
       await api<Order>("/api/mesh/orders", "POST", {
-        items, fulfillment: method, request_id: request.current.id, store_slug: "senthil-stores",
+        items, fulfillment: method, request_id: request.current.id, store_slug: storeSlug,
       });
       window.location.assign("/workspace");
     } catch (error) {
@@ -72,7 +104,7 @@ export function Storefront({ store, products, preview }: { store: string; produc
     <header className="topbar">
       <div className="nav wrap">
         <a className="brand" href="#" aria-label="KiranaPulse home"><Wordmark /></a>
-        <button className="location" type="button" onClick={() => help.current?.showModal()}><MapPin size={19} /><span><strong>{store}</strong><small>Triplicane, Chennai</small></span><ChevronDown size={15} /></button>
+        <button className="location" type="button" onClick={() => location.current?.showModal()}><MapPin size={19} /><span><strong>{store}</strong><small>Triplicane, Chennai</small></span><ChevronDown size={15} /></button>
         <form className="search" role="search" onSubmit={(event) => { event.preventDefault(); document.getElementById("shelves")?.scrollIntoView(); }}>
           <Search size={20} /><input aria-label="Search groceries" placeholder="Search atta, rice, milk…" value={query} onChange={(event) => setQuery(event.target.value)} />
         </form>
@@ -100,7 +132,8 @@ export function Storefront({ store, products, preview }: { store: string; produc
               <div className="quantity"><button aria-label={`Remove one ${item.name}`} onClick={() => change(item.sku, -1)}><Minus size={15} /></button><span>{basket[item.sku]}</span><button aria-label={`Add one ${item.name}`} onClick={() => change(item.sku, 1)}><Plus size={15} /></button></div>
               : <button className="add" aria-label={`Add ${item.name}`} onClick={() => change(item.sku, 1)}>Add <Plus size={16} /></button>}</div>
           </div>
-        </article>)}</div> : <p className="empty">No groceries match your search.</p>}
+        </article>)}</div> : <p className="empty">{preview && storeSlug !== "senthil-stores" ?
+          "This catalogue is unavailable. Choose another shop or try again." : "No groceries match your search."}</p>}
       </section>
       <footer><Sprout size={17} /> KiranaPulse <a href="/workspace">Orders and shop workspace</a><span>{preview ? "Catalogue preview" : store}</span></footer>
     </main>
@@ -117,5 +150,14 @@ export function Storefront({ store, products, preview }: { store: string; produc
       <button className="primary" onClick={() => dialog.current?.close()}>Continue shopping <ArrowRight size={17} /></button>
     </dialog>
     <dialog ref={help} className="panel"><div className="panel-heading"><h2>{store}</h2><button className="icon" aria-label="Close shop information" onClick={() => help.current?.close()}><X /></button></div><p>When a product is out of stock here, the shop can ask a nearby partner to confirm the exact pack. Your order stays with {store}, whether you choose shop pickup or delivery.</p></dialog>
+    <dialog ref={location} className="panel">
+      <div className="panel-heading"><h2>Find a shop</h2><button className="icon" aria-label="Close shop finder" onClick={() => location.current?.close()}><X /></button></div>
+      <div className="workspace-actions"><button className="primary" onClick={findByLocation}>Use my location</button>
+        <button className="add" onClick={() => findStores(13.0588, 80.2756)}>Browse Triplicane</button></div>
+      {discoveryMessage && <p role="status">{discoveryMessage}</p>}
+      <ul className="basket-list">{stores.map((shop) => <li key={shop.slug}>
+        <a href={`/?store=${encodeURIComponent(shop.slug)}`}>{shop.name}</a><small>{shop.distance_m} m away</small>
+      </li>)}</ul>
+    </dialog>
   </>;
 }

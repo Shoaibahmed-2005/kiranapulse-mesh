@@ -14,11 +14,11 @@ type Catalogue = {
   items: { sku: string; name: string; price_paise: number; in_stock: boolean; image_url: string | null }[];
 };
 
-async function readCatalogue(): Promise<Catalogue | null> {
+async function readCatalogue(slug: string): Promise<Catalogue | null> {
   if (!process.env.API_URL) return null;
 
   try {
-    const response = await fetch(new URL("/stores/senthil-stores/catalogue", process.env.API_URL), {
+    const response = await fetch(new URL(`/stores/${encodeURIComponent(slug)}/catalogue`, process.env.API_URL), {
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
@@ -28,8 +28,10 @@ async function readCatalogue(): Promise<Catalogue | null> {
   }
 }
 
-export default async function Page() {
-  const catalogue = await readCatalogue();
+export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string }> }) {
+  const selected = (await searchParams).store;
+  const slug = typeof selected === "string" && /^[a-z0-9-]{1,100}$/.test(selected) ? selected : "senthil-stores";
+  const catalogue = await readCatalogue(slug);
   const products: Product[] = catalogue ? catalogue.items.map((item) => {
     const display = demoProducts.find((product) => product.sku === item.sku);
     return {
@@ -41,7 +43,8 @@ export default async function Page() {
       price: item.price_paise / 100,
       availability: item.in_stock ? "stock" : "relay",
     };
-  }) : demoProducts;
+  }) : slug === "senthil-stores" ? demoProducts : [];
 
-  return <Storefront store={catalogue?.store ?? "Senthil Stores"} products={products} preview={!catalogue} />;
+  return <Storefront store={catalogue?.store ?? (slug === "senthil-stores" ? "Senthil Stores" : "Shop unavailable")}
+    storeSlug={slug} products={products} preview={!catalogue} />;
 }
