@@ -68,15 +68,23 @@ export function Storefront({ store, storeSlug, products, preview }: {
   }
 
   function findByLocation() {
+    if (!window.isSecureContext) {
+      setDiscoveryMessage("Live location needs HTTPS on your phone. Use Browse Triplicane on this Wi-Fi preview.");
+      return;
+    }
     if (!navigator.geolocation) {
-      setDiscoveryMessage("Location is unavailable. Choose Triplicane to browse the demo area.");
+      setDiscoveryMessage("This browser does not support live location. Choose Browse Triplicane to continue.");
       return;
     }
     setDiscoveryMessage("Waiting for location permission…");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => { void findStores(coords.latitude, coords.longitude); },
-      () => setDiscoveryMessage("Couldn't get your location. Choose Triplicane to browse the demo area."),
-      { timeout: 7000, maximumAge: 60000 },
+      (error) => setDiscoveryMessage(error.code === 1
+        ? "Location access is blocked. Allow location in your browser’s site settings, or choose Browse Triplicane."
+        : error.code === 3
+          ? "Getting your location took too long. Try again or choose Browse Triplicane."
+          : "Your device couldn’t determine its location. Check that location services are on, or choose Browse Triplicane."),
+      { timeout: 12000, maximumAge: 60000 },
     );
   }
 
