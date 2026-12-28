@@ -67,8 +67,12 @@ def read_order(db, order_id: UUID):
     order = db.execute(
         """
         SELECT o.id, s.slug AS store_slug, o.fulfillment, o.status,
-               o.total_paise, o.created_at
-        FROM orders o JOIN stores s ON s.id = o.store_id WHERE o.id = %s
+               o.total_paise, o.created_at,
+               CASE WHEN t.captured_at IS NOT NULL THEN 'test_paid'
+                    WHEN t.order_id IS NOT NULL THEN 'test_pending'
+                    ELSE 'unpaid' END AS payment_status
+        FROM orders o JOIN stores s ON s.id = o.store_id
+        LEFT JOIN test_payments t ON t.order_id = o.id WHERE o.id = %s
         """,
         (order_id,),
     ).fetchone()
@@ -188,6 +192,8 @@ def cancel_order(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]
             return read_order(db, order_id)
         if order["status"] not in {"confirmed", "sourcing"}:
             raise HTTPException(409, "This order can no longer be cancelled")
+        if db.execute("SELECT 1 FROM test_payments WHERE order_id = %s", (order_id,)).fetchone():
+            raise HTTPException(409, "A test payment attempt exists. Contact the shop to resolve it.")
         db.execute(
             """
             UPDATE inventory i SET reserved = i.reserved - l.quantity

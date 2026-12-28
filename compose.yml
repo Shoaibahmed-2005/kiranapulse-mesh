@@ -11,6 +11,8 @@ services:
       - ./supabase/migrations/0002_identities.sql:/docker-entrypoint-initdb.d/02-identities.sql:ro
       - ./supabase/migrations/0003_checkout.sql:/docker-entrypoint-initdb.d/03-checkout.sql:ro
       - ./supabase/migrations/0004_relays.sql:/docker-entrypoint-initdb.d/04-relays.sql:ro
+      - ./supabase/migrations/0005_admin_exports.sql:/docker-entrypoint-initdb.d/05-admin.sql:ro
+      - ./supabase/migrations/0006_test_payments.sql:/docker-entrypoint-initdb.d/06-payments.sql:ro
       - ./supabase/seed.sql:/docker-entrypoint-initdb.d/99-seed.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kiranapulse", "-d", "kiranapulse"]

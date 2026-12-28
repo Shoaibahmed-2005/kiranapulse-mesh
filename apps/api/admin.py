@@ -1,0 +1,89 @@
+import csv
+from io import StringIO
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+from checkout import connect, current_user
+
+router = APIRouter(prefix="/admin")
+Dataset = Literal["customers", "selling-stores", "partners"]
+
+EXPORTS = {
+    "customers": (
+        ("customer_id", "orders", "completed_orders"),
+        """
+        SELECT customer_id, count(*) AS orders,
+               count(*) FILTER (WHERE status = 'completed') AS completed_orders
+        FROM orders GROUP BY customer_id ORDER BY customer_id
+        """,
+    ),
+    "selling-stores": (
+        ("slug", "name", "orders", "completed_orders"),
+        """
+        SELECT s.slug, s.name, count(o.id) AS orders,
+               count(o.id) FILTER (WHERE o.status = 'completed') AS completed_orders
+        FROM stores s JOIN orders o ON o.store_id = s.id GROUP BY s.id ORDER BY s.slug
+        """,
+    ),
+    "partners": (
+        ("slug", "name", "offers", "accepted_offers"),
+        """
+        SELECT s.slug, s.name, count(r.id) AS offers,
+               count(r.id) FILTER (WHERE r.status = 'accepted') AS accepted_offers
+        FROM stores s JOIN relay_attempts r ON r.partner_id = s.id GROUP BY s.id ORDER BY s.slug
+        """,
+    ),
+}
+
+
+def require_admin(db, user_id):
+    if not db.execute("SELECT 1 FROM platform_admins WHERE user_id = %s", (user_id,)).fetchone():
+        raise HTTPException(403, "Platform admin access required")
+
+
+def spreadsheet_cell(value):
+    if isinstance(value, str) and (
+        value.startswith(("\t", "\r", "\n")) or value.lstrip().startswith(("=", "+", "-", "@"))
+    ):
+        return "'" + value
+    return value
+
+
+@router.get("/summary")
+def summary(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        require_admin(db, user_id)
+        return db.execute(
+            """
+            SELECT count(DISTINCT customer_id) AS customers, count(*) AS orders,
+                   count(*) FILTER (WHERE status = 'completed') AS completed_orders,
+                   (SELECT count(*) FROM stores) AS stores,
+                   (SELECT count(*) FROM relay_attempts WHERE status = 'accepted') AS accepted_relays,
+                   (SELECT COALESCE(sum(commission_paise), 0)::bigint FROM test_payments
+                    WHERE captured_at IS NOT NULL) AS test_earnings_paise
+            FROM orders
+            """
+        ).fetchone()
+
+
+@router.get("/exports/{dataset}")
+def export(dataset: Dataset, user_id: Annotated[UUID, Depends(current_user)]):
+    columns, query = EXPORTS[dataset]
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(columns)
+    with connect() as db:
+        require_admin(db, user_id)
+        rows = db.execute(query).fetchall()
+        for row in rows:
+            writer.writerow(spreadsheet_cell(row[column]) for column in columns)
+        db.execute(
+            "INSERT INTO admin_export_log (admin_id, dataset, row_count) VALUES (%s, %s, %s)",
+            (user_id, dataset, len(rows)),
+        )
+    return Response(output.getvalue(), media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="kiranapulse-{dataset}.csv"',
+        "Cache-Control": "no-store",
+    })

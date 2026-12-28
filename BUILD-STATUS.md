@@ -8,6 +8,7 @@ Read this alongside the [build plan](KiranaPulse-Build-Plan.pdf). It captures re
 - The local `.env` is configured and `python scripts/setup-local-db.py` completed against Windows PostgreSQL. The catalogue API confirmed Senthil's atta stockout and Murugan's availability. Build authenticated checkout and atomic reservation next.
 - Build a responsive website with mobile and desktop acceptance checks. The packet-verification assignment is specified in [DANISH-HANDOFF.md](DANISH-HANDOFF.md).
 - The storefront and customer, seller, and partner workspaces now use the order endpoints through a same-origin session proxy. Checkout, relay, and fulfillment use PostgreSQL transactions. A separate worker advances timed-out offers. Local integration tests cover concurrency, retry, authorization, cancellation, exact SKU, expiry, and both fulfillment paths. A mobile Chrome test passed the pickup flow with a simulated identity provider and API. Live Supabase credentials and shop memberships are still needed for a full connected browser run.
+- Mobile store discovery was verified in Chrome against local PostgreSQL. Admin summary and audited CSV exports are implemented. Razorpay test checkout and capture verification are implemented and the backend was verified with mocked provider responses. Live test-mode keys, a commission decision, and a real provider checkout are pending. Supplier settlement, AI intake, and cloud deployment remain open.
 
 ## Four experiences
 

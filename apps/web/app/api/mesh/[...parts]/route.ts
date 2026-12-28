@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 
 const id = "[0-9a-f-]{36}";
 const allowed = {
-  GET: new RegExp(`^(orders(/${id})?|merchant/orders|partner/offers)$`, "i"),
-  POST: new RegExp(`^(orders|orders/${id}/cancel|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision)$`, "i"),
+  GET: new RegExp(`^(orders(/${id})?|merchant/orders|partner/offers|admin/(summary|exports/(customers|selling-stores|partners)))$`, "i"),
+  POST: new RegExp(`^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision)$`, "i"),
 };
 
 async function proxy(request: Request, { params }: { params: Promise<{ parts: string[] }> }) {
@@ -25,9 +25,15 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
+    const headers = new Headers({
+      "Content-Type": result.headers.get("Content-Type") ?? "application/json",
+      "Cache-Control": "no-store",
+    });
+    const attachment = result.headers.get("Content-Disposition");
+    if (attachment) headers.set("Content-Disposition", attachment);
     return new NextResponse(await result.text(), {
       status: result.status,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      headers,
     });
   } catch {
     return NextResponse.json({ detail: "Order service is unavailable" }, { status: 503 });

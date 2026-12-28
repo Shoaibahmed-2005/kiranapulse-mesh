@@ -1,6 +1,8 @@
 """Integration checks against the configured local PostgreSQL database."""
 
 from concurrent.futures import ThreadPoolExecutor
+import hmac
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -15,11 +17,11 @@ def main():
     partner_slug = f"{store_slug}-partner"
     closer_slug = f"{store_slug}-closer"
     customer = uuid4()
-    seller, partner = uuid4(), uuid4()
+    seller, partner, admin = uuid4(), uuid4(), uuid4()
     first_id, second_id = uuid4(), uuid4()
     with connect() as db:
         db.execute(
-            "INSERT INTO stores (slug, name, latitude, longitude) VALUES (%s, 'Checkout test', 0, 0)",
+            "INSERT INTO stores (slug, name, latitude, longitude) VALUES (%s, '=Checkout test', 0, 0)",
             (store_slug,),
         )
         db.execute(
@@ -46,6 +48,7 @@ def main():
             """,
             (store_slug, partner_slug, closer_slug),
         )
+        db.execute("INSERT INTO platform_admins (user_id) VALUES (%s)", (admin,))
 
     def payload(request_id, quantity=1):
         return {
@@ -105,17 +108,60 @@ def main():
                 assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
             delivery = client.post("/orders", json={**payload(uuid4()), "fulfillment": "delivery"}).json()
             assert delivery["status"] == "confirmed"
+            payment_url = f"/orders/{delivery['id']}/payment"
+            provider_order = "order_" + uuid4().hex
+            provider_payment = "pay_" + uuid4().hex
+            proof = {
+                "razorpay_order_id": provider_order, "razorpay_payment_id": provider_payment,
+                "razorpay_signature": hmac.digest(
+                    b"fixture-only", f"{provider_order}|{provider_payment}".encode(), "sha256",
+                ).hex(),
+            }
+            captured = {"id": provider_payment, "order_id": provider_order, "amount": 6600,
+                        "currency": "INR", "status": "captured"}
+            with patch("payments.credentials", return_value=("rzp_test_fixture", "fixture-only")), patch(
+                "payments.provider", side_effect=[
+                    {"id": provider_order, "amount": 6600, "currency": "INR"},
+                    {**captured, "amount": 100}, captured,
+                ],
+            ) as payment_provider:
+                assert client.post(payment_url).json()["order_id"] == provider_order
+                assert client.post(payment_url).json()["order_id"] == provider_order
+                assert client.post(f"{payment_url}/verify", json={**proof, "razorpay_signature": "0" * 64}).status_code == 400
+                assert client.post(f"{payment_url}/verify", json=proof).status_code == 409
+                assert client.post(f"{payment_url}/verify", json=proof).json() == {"status": "test_paid"}
+                assert client.post(f"{payment_url}/verify", json=proof).json() == {"status": "test_paid"}
+                assert payment_provider.call_count == 3
             app.dependency_overrides[current_user] = lambda: seller
             fulfillment = f"/merchant/orders/{delivery['id']}/fulfillment"
             assert client.post(f"{fulfillment}/ready").status_code == 409
             assert client.post(f"{fulfillment}/complete").json()["status"] == "completed"
             assert client.post(f"{fulfillment}/complete").json()["status"] == "completed"
+            assert client.get("/admin/summary").status_code == 403
+            assert client.get("/admin/exports/customers").status_code == 403
+            app.dependency_overrides[current_user] = lambda: admin
+            assert client.get("/admin/summary").json()["completed_orders"] >= 2
+            for dataset, header in (
+                ("customers", "customer_id,orders,completed_orders"),
+                ("selling-stores", "slug,name,orders,completed_orders"),
+                ("partners", "slug,name,offers,accepted_offers"),
+            ):
+                exported = client.get(f"/admin/exports/{dataset}")
+                assert exported.status_code == 200 and exported.text.startswith(header)
+            assert "'=Checkout test" in client.get("/admin/exports/selling-stores").text
+            with connect() as db:
+                assert db.execute(
+                    "SELECT count(*) AS total FROM admin_export_log WHERE admin_id = %s", (admin,)
+                ).fetchone()["total"] == 4
             stores = client.get("/stores", params={"lat": 13.0588, "lng": 80.2756, "radius_m": 1000}).json()
             assert stores[0]["slug"] == "senthil-stores" and stores[1]["slug"] == "murugan-provision"
-        print("PASS: checkout concurrency, replay, authorization, cancellation, store ranking, and partner acceptance")
+        print("PASS: checkout, role boundaries, expiry, fulfillment, ranking, audited exports, and mocked Razorpay verification")
     finally:
         app.dependency_overrides.clear()
         with connect() as db:
+            db.execute("DELETE FROM test_payments WHERE order_id IN (SELECT id FROM orders WHERE customer_id = %s)", (customer,))
+            db.execute("DELETE FROM admin_export_log WHERE admin_id = %s", (admin,))
+            db.execute("DELETE FROM platform_admins WHERE user_id = %s", (admin,))
             db.execute("DELETE FROM relay_attempts WHERE order_id IN (SELECT id FROM orders WHERE customer_id = %s)", (customer,))
             db.execute("DELETE FROM order_lines WHERE order_id IN (SELECT id FROM orders WHERE customer_id = %s)", (customer,))
             db.execute("DELETE FROM orders WHERE customer_id = %s", (customer,))

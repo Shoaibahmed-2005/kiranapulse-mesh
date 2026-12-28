@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Script from "next/script";
 import { api, Order, orderStatus } from "../mesh-client";
 import { Wordmark } from "../wordmark";
 
@@ -12,6 +13,15 @@ const views = {
 
 type View = keyof typeof views;
 type Offer = { id: string; sku: string; name: string; quantity: number; expires_at: string; selling_store: string };
+type RazorpayOptions = {
+  key: string; order_id: string; amount: number; currency: string; name: string;
+  handler: (proof: Record<string, string>) => void;
+};
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => { open(): void };
+  }
+}
 
 export default function Workspace() {
   const [view, setView] = useState<View>("customer");
@@ -22,6 +32,7 @@ export default function Workspace() {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [paymentProof, setPaymentProof] = useState<{ orderId: string; proof: Record<string, string> } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +80,41 @@ export default function Workspace() {
     await change("/api/session", "POST", { email: fields.get("email"), password: fields.get("password") });
   }
 
+  async function verifyPayment(orderId: string, proof: Record<string, string>) {
+    setPaymentProof({ orderId, proof });
+    setPending(true);
+    try {
+      await api(`/api/mesh/orders/${orderId}/payment/verify`, "POST", proof);
+      setPaymentProof(null);
+      setNotice("Test payment confirmed.");
+      setRefresh((value) => value + 1);
+    } catch (failure) {
+      setNotice(failure instanceof Error ? failure.message : "Couldn't verify test payment");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function pay(orderId: string) {
+    setPending(true);
+    setNotice("");
+    try {
+      if (!window.Razorpay) throw new Error("Test checkout is still loading");
+      const options = await api<Omit<RazorpayOptions, "name" | "handler">>(
+        `/api/mesh/orders/${orderId}/payment`, "POST",
+      );
+      new window.Razorpay({
+        ...options, name: "KiranaPulse test checkout",
+        handler: (proof) => { void verifyPayment(orderId, proof); },
+      }).open();
+      setRefresh((value) => value + 1);
+    } catch (failure) {
+      setNotice(failure instanceof Error ? failure.message : "Couldn't open test checkout");
+    } finally {
+      setPending(false);
+    }
+  }
+
   const query = search.trim().toLowerCase();
   const shownOrders = orders.filter((order) => [order.id, order.status, ...order.items.map((item) => item.name)]
     .some((value) => value.toLowerCase().includes(query)));
@@ -76,6 +122,7 @@ export default function Workspace() {
     .some((value) => value.toLowerCase().includes(query)));
 
   return <main className="wrap workspace">
+    <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
     <header className="workspace-heading"><a href="/" aria-label="Return to grocery storefront"><Wordmark /></a>
       <button className="add" disabled={pending} onClick={() => change("/api/session", "DELETE")}>Sign out</button></header>
     <h1>{views[view].label}</h1>
@@ -108,14 +155,20 @@ export default function Workspace() {
         </article>) : shownOrders.map((order) => <article className="workspace-card" key={order.id}>
           <small>Order {order.id.slice(0, 8)} · {order.fulfillment === "pickup" ? "Shop pickup" : "Shop delivery"}</small>
           <h2>{orderStatus[order.status]}</h2>
+          {order.payment_status === "test_paid" && <p>Test payment confirmed</p>}
           <ul>{order.items.map((item) => <li key={item.sku}>{item.quantity} × {item.name}{!item.reserved && order.status === "sourcing" ? " · Checking stock" : ""}</li>)}</ul>
+          {view === "customer" && order.status === "confirmed" && order.payment_status !== "test_paid" &&
+            <button className="add" disabled={pending} onClick={() => paymentProof?.orderId === order.id
+              ? verifyPayment(order.id, paymentProof.proof) : pay(order.id)}>
+              {paymentProof?.orderId === order.id ? "Verify test payment again" : "Pay with Razorpay (test)"}
+            </button>}
           {view === "seller" && order.status === "sourcing" && <button className="primary" disabled={pending}
             onClick={() => change(`/api/mesh/merchant/orders/${order.id}/source`)}>Request partner stock</button>}
           {view === "seller" && (order.status === "ready" || order.status === "confirmed") && <button className="primary" disabled={pending}
             onClick={() => change(`/api/mesh/merchant/orders/${order.id}/fulfillment/${order.status === "confirmed" && order.fulfillment === "pickup" ? "ready" : "complete"}`)}>
             {order.status === "ready" ? "Mark collected" : order.fulfillment === "pickup" ? "Mark ready for pickup" : "Mark delivered"}
           </button>}
-          {view === "customer" && ["sourcing", "confirmed"].includes(order.status) && <button className="add" disabled={pending}
+          {view === "customer" && order.payment_status === "unpaid" && ["sourcing", "confirmed"].includes(order.status) && <button className="add" disabled={pending}
             onClick={() => change(`/api/mesh/orders/${order.id}/cancel`)}>Cancel order</button>}
         </article>)}
         {(view === "partner" ? shownOffers.length === 0 : shownOrders.length === 0) && <p className="empty">No matching {view === "partner" ? "offers" : "orders"}.</p>}

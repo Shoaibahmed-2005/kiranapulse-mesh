@@ -14,6 +14,10 @@ For authenticated checkout, configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` in 
 
 Run the backend integration checks against the initialized local database with `$env:PYTHONPATH='apps/api'; python scripts/test-checkout.py`. Tests create and remove temporary shops and orders.
 
+Platform admins sign in via `/workspace`, then open `/admin`. Grant the relevant Supabase user UUID in `platform_admins`. The admin dashboard shows order activity and test commission, with audited CSV downloads for customers, selling stores, and partners.
+
+For a real Razorpay sandbox run, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the API environment. Only test-mode keys are accepted. Set `TEST_COMMISSION_BPS` once the test rate is agreed. The default is zero. Customers can open test checkout from a confirmed order. A payment affects reporting only after the backend checks the signature and provider capture. If verification is temporarily pending, the customer can retry from the order screen before leaving the page. Orders with a payment attempt require manual resolution for cancellation in this build.
+
 Run `docker compose up --build -d` to start PostgreSQL and FastAPI. On a new local database volume, PostgreSQL runs the catalogue migration and loads three seeded shops. The database port stays inside the Compose network.
 
 ```powershell

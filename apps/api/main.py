@@ -9,11 +9,15 @@ from pydantic import BaseModel
 from checkout import connect, router as checkout_router
 from distance import distance_meters
 from relay import router as relay_router
+from admin import router as admin_router
+from payments import router as payments_router
 
 app = FastAPI(title="KiranaPulse Mesh API")
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 app.include_router(checkout_router)
 app.include_router(relay_router)
+app.include_router(admin_router)
+app.include_router(payments_router)
 
 
 @app.get("/healthz")

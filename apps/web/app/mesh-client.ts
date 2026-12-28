@@ -17,6 +17,7 @@ export type Order = {
   status: "sourcing" | "confirmed" | "ready" | "completed" | "cancelled";
   fulfillment: "pickup" | "delivery";
   total_paise: number;
+  payment_status: "unpaid" | "test_pending" | "test_paid";
   items: { sku: string; name: string; quantity: number; reserved: boolean }[];
 };
 
