@@ -2,6 +2,8 @@
 
 The local signed-in relay and actual Razorpay Test Mode flow succeeded. PostgreSQL confirmed a completed paid order and its supplier payable. A manual edge-case test found fulfillment could previously complete with no payment attempt. The seller API now requires captured payment for pickup and delivery, and the UI shows Awaiting payment until capture. Historical test orders were left intact.
 
+AWS hosting preparation adds a gated demo VPC, ECR and private database configuration, a production web Dockerfile, and GitHub Actions image builds. The AWS-generated HTTPS address will be used. The deployment preview has not been applied. ECS, CloudFront, cloud secrets and a hosted acceptance run remain pending.
+
 Read this alongside the [build plan](KiranaPulse-Build-Plan.pdf). It captures requirements added after the PDF. Resume here when Shoaib says “start again.”
 
 ## Resume point

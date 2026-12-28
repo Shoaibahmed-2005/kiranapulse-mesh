@@ -36,6 +36,21 @@ variable "database_network" {
   default = null
 }
 
+variable "enable_demo_database" {
+  type    = bool
+  default = false
+}
+
+locals {
+  database_enabled = var.enable_demo_database || var.database_network != null
+  database_vpc     = var.enable_demo_database ? one(aws_vpc.demo[*].id) : try(var.database_network.vpc_id, null)
+  database_subnets = var.enable_demo_database ? toset([
+    for subnet in aws_subnet.private : subnet.id
+  ]) : try(var.database_network.private_subnet_ids, null)
+  database_api_sg = var.enable_demo_database ? one(aws_security_group.task[*].id) : try(var.database_network.api_security_group_id, null)
+  database_class  = var.enable_demo_database ? "db.t4g.micro" : try(var.database_network.instance_class, null)
+}
+
 resource "aws_cognito_user_pool" "app" {
   name                     = "kiranapulse"
   username_attributes      = ["email"]
@@ -72,32 +87,49 @@ resource "aws_cognito_user_pool_ui_customization" "web" {
 }
 
 resource "aws_db_subnet_group" "app" {
-  count      = var.database_network == null ? 0 : 1
+  count      = local.database_enabled ? 1 : 0
   name       = "kiranapulse-private"
-  subnet_ids = var.database_network.private_subnet_ids
+  subnet_ids = local.database_subnets
+
+  lifecycle {
+    precondition {
+      condition     = !var.enable_demo_database || var.enable_demo_network
+      error_message = "Enable the demo network before enabling the demo database."
+    }
+  }
 }
 
 resource "aws_security_group" "database" {
-  count  = var.database_network == null ? 0 : 1
+  count  = local.database_enabled ? 1 : 0
   name   = "kiranapulse-postgresql"
-  vpc_id = var.database_network.vpc_id
+  vpc_id = local.database_vpc
 }
 
 resource "aws_vpc_security_group_ingress_rule" "api_to_database" {
-  count                        = var.database_network == null ? 0 : 1
+  count                        = local.database_enabled ? 1 : 0
   security_group_id            = aws_security_group.database[0].id
-  referenced_security_group_id = var.database_network.api_security_group_id
+  referenced_security_group_id = local.database_api_sg
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}
+
+resource "aws_vpc_security_group_egress_rule" "task_to_database" {
+  count                        = var.enable_demo_database ? 1 : 0
+  security_group_id            = local.database_api_sg
+  referenced_security_group_id = aws_security_group.database[0].id
   ip_protocol                  = "tcp"
   from_port                    = 5432
   to_port                      = 5432
 }
 
 resource "aws_db_instance" "app" {
-  count                       = var.database_network == null ? 0 : 1
+  count                       = local.database_enabled ? 1 : 0
   identifier                  = "kiranapulse-postgresql"
   engine                      = "postgres"
   engine_version              = "17"
-  instance_class              = var.database_network.instance_class
+  instance_class              = local.database_class
+  multi_az                    = false
   allocated_storage           = 20
   storage_encrypted           = true
   storage_type                = "gp3"

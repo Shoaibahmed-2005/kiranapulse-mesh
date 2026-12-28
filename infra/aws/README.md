@@ -25,6 +25,21 @@ INSERT INTO platform_admins (user_id) VALUES ('<admin-sub>'::uuid);
 
 Supply the two private subnets in separate Availability Zones, their VPC, the application security group, and an approved instance size through `database_network`. The database only allows PostgreSQL connections from the API security group. Run migrations from inside that network, then use a dedicated application database role for the API and a separate role for schema changes. Configure PostgreSQL TLS with certificate validation. Keep database credentials in AWS Secrets Manager. This stack creates the database and identity layer. The ECS deployment, migration job, and secret injection are separate work.
 
+### Mumbai demo plan
+
+The demo Terraform switches are off by default. Plan before applying:
+
+```powershell
+$env:AWS_PROFILE = 'kiranapulse'
+terraform plan -var 'cognito_domain_prefix=kiranapulse-shoaib-mumbai' -var 'enable_demo_network=true' -var 'enable_demo_registries=true' -var 'enable_demo_database=true'
+```
+
+This plans two availability zones, two private subnets for the load balancer and PostgreSQL, two subnets for task outbound traffic, two ECR repositories, and one private single-AZ PostgreSQL 17 instance. PostgreSQL accepts traffic only from the task security group. The preview uses one small Fargate task, with the web server, API and relay worker sharing the task network. The intended public entry is the CloudFront-provided HTTPS hostname through an internal ALB. ECS, ALB, CloudFront, and the deployment migration job are still to be implemented.
+
+At Mumbai on-demand list rates, the planned steady-use baseline is approximately **$1.90 for 24 hours** or **$58 for 730 hours**, before credits or additional usage. This includes a db.t4g.micro instance at $0.021/hour, 20 GB gp3 at $0.131/GB-month, one Linux x86 Fargate task at 0.5 vCPU and 1 GB, the ALB hourly charge, and one task public IPv4 address. It excludes ALB capacity units, image storage, Secrets Manager, CloudFront usage, logs, transfers, and extra snapshots. No NAT Gateway is planned. Keep the first run short and review actual usage before leaving it running.
+
+No custom domain is required. When the AWS-generated HTTPS hostname is available, add it to the Cognito app client alongside the local callback and use it as the ECS web service's `APP_ORIGIN`.
+
 ## Optional Google sign-in
 
 Create a Web application OAuth client under Google Auth Platform. Configure an External audience and basic sign-in scopes (`openid email profile`). Set the Google authorized redirect URI to `https://kiranapulse-shoaib-mumbai.auth.ap-south-1.amazoncognito.com/oauth2/idpresponse`. That callback belongs to Cognito. The web app's callback remains `/api/session/callback`.
