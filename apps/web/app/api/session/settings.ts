@@ -12,3 +12,7 @@ export const sessionCookie = {
   sameSite: "lax",
   path: "/",
 } as const;
+
+export function portal(value: string | null | undefined) {
+  return value && ["/orders", "/seller", "/partner"].includes(value) ? value : "/orders";
+}

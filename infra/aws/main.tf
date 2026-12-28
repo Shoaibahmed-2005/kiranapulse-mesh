@@ -21,6 +21,11 @@ variable "app_origin" {
   default = "http://localhost:3000"
 }
 
+variable "google_sign_in_enabled" {
+  type    = bool
+  default = false
+}
+
 variable "database_network" {
   type = object({
     vpc_id                = string
@@ -44,7 +49,7 @@ resource "aws_cognito_user_pool_client" "web" {
   name                                 = "kiranapulse-web"
   user_pool_id                         = aws_cognito_user_pool.app.id
   generate_secret                      = false
-  supported_identity_providers         = ["COGNITO"]
+  supported_identity_providers         = var.google_sign_in_enabled ? ["COGNITO", "Google"] : ["COGNITO"]
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid"]
@@ -56,6 +61,14 @@ resource "aws_cognito_user_pool_client" "web" {
 resource "aws_cognito_user_pool_domain" "app" {
   domain       = var.cognito_domain_prefix
   user_pool_id = aws_cognito_user_pool.app.id
+}
+
+resource "aws_cognito_user_pool_ui_customization" "web" {
+  user_pool_id = aws_cognito_user_pool.app.id
+  client_id    = aws_cognito_user_pool_client.web.id
+  css          = file("${path.module}/cognito.css")
+  image_file   = filebase64("${path.module}/cognito-wordmark.png")
+  depends_on   = [aws_cognito_user_pool_domain.app]
 }
 
 resource "aws_db_subnet_group" "app" {

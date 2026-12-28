@@ -24,3 +24,15 @@ INSERT INTO platform_admins (user_id) VALUES ('<admin-sub>'::uuid);
 ## Hosted database
 
 Supply the two private subnets in separate Availability Zones, their VPC, the application security group, and an approved instance size through `database_network`. The database only allows PostgreSQL connections from the API security group. Run migrations from inside that network, then use a dedicated application database role for the API and a separate role for schema changes. Configure PostgreSQL TLS with certificate validation. Keep database credentials in AWS Secrets Manager. This stack creates the database and identity layer. The ECS deployment, migration job, and secret injection are separate work.
+
+## Optional Google sign-in
+
+Create a Web application OAuth client under Google Auth Platform. Configure an External audience and basic sign-in scopes (`openid email profile`). Set the Google authorized redirect URI to `https://kiranapulse-shoaib-mumbai.auth.ap-south-1.amazoncognito.com/oauth2/idpresponse`. That callback belongs to Cognito. The web app's callback remains `/api/session/callback`.
+
+In the Cognito console, add Google as a federated identity provider and enter the OAuth client ID and secret there. Then enable `google_sign_in_enabled` for the Terraform web app client. Cognito will display Google alongside email sign-in. Users who sign in through Google use Google's credentials. A new federated account can have a different Cognito subject from an existing email/password account, so grant merchant/admin access to the intended subject after testing it. Keep the Google OAuth secret out of Git and Terraform inputs.
+
+## Hosting checkpoints
+
+- Confirm the spending limit and intended public HTTPS hostname before provisioning RDS or the ECS stack. A custom hostname requires access to its DNS. The deployment must add the HTTPS callback and sign-out URLs to Cognito.
+- Enter the Razorpay Test Mode credentials privately. In AWS, inject the secret from Secrets Manager and keep it in the API task only.
+- Create the test identities and confirm their roles. Check customer checkout, seller sourcing, partner confirmation, Razorpay sandbox success, and admin reporting with separate sessions before the handoff.

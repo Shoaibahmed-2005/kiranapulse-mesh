@@ -11,6 +11,7 @@ Read this alongside the [build plan](KiranaPulse-Build-Plan.pdf). It captures re
 - Mobile store discovery was verified in Chrome against local PostgreSQL. Admin summary, audited CSV exports, and weekly supplier payables are implemented. Razorpay test checkout and capture verification were tested with mocked provider responses. Live test-mode keys and a real provider checkout are pending. Default test commission is zero. AI intake and cloud deployment remain open.
 - The hosted database is planned for private Amazon RDS PostgreSQL. Local Windows PostgreSQL remains available for development. The app now uses Cognito managed sign-in and verifies Cognito access tokens on the API. AWS setup and live credentials are described in [the infrastructure setup](infra/aws/README.md). Real Cognito and Razorpay browser runs are still handoff gates.
 - Terraform created the Cognito user pool, app client, and domain in `ap-south-1`. Local environments point at the pool. The RDS resources remain disabled until the application private network and instance size are selected. Terraform validation, signed token fixture tests, callback tests with a simulated provider, checkout integration, and the frontend production build passed.
+- The catalogue opens directly on products. The customer, seller, and supplier have distinct entry URLs (`/orders`, `/seller`, `/partner`) and return from Cognito to the selected workspace. The Cognito hosted page uses the KiranaPulse classic theme. Google federation is optional and awaits a Google OAuth client.
 
 ## Four experiences
 

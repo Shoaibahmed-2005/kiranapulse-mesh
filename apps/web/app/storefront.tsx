@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowRight, Boxes, Carrot, ChevronDown, CircleHelp, MapPin, Milk, Minus, Plus, Search, ShoppingBag, Sprout, Store, Wheat, X } from "lucide-react";
+import { ArrowRight, Boxes, Carrot, ChevronDown, CircleHelp, MapPin, Milk, Minus, Plus, Search, ShoppingBag, Sprout, Wheat, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Wordmark } from "./wordmark";
 import { api, type Order } from "./mesh-client";
@@ -92,7 +92,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
       await api<Order>("/api/mesh/orders", "POST", {
         items, fulfillment: method, request_id: request.current.id, store_slug: storeSlug,
       });
-      window.location.assign("/workspace");
+      window.location.assign("/orders");
     } catch (error) {
       setCheckoutError(error instanceof Error ? error.message : "Checkout failed");
     } finally {
@@ -112,16 +112,8 @@ export function Storefront({ store, storeSlug, products, preview }: {
       </div>
     </header>
     <main className="wrap">
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow"><Store size={15} /> {store}</div>
-          <h1>Good food.<br /><em>Close to home.</em></h1>
-          <p>Get your everyday groceries from the store you know. If something runs out, we can check with a nearby partner.</p>
-          <a href="#shelves" className="primary">Shop the shelves <ArrowDown size={17} /></a>
-        </div>
-      </section>
       <section className="shelves" id="shelves">
-        <div className="shelf-heading"><div><p className="kicker">THE LOCAL SHELF</p><h2>Everyday essentials</h2></div><button className="text-button" onClick={() => help.current?.showModal()}><CircleHelp size={17} /> How partner stock works</button></div>
+        <div className="shelf-heading"><h1>Groceries at {store}</h1><button className="text-button" onClick={() => help.current?.showModal()}><CircleHelp size={17} /> How partner stock works</button></div>
         <div className="filters" aria-label="Product categories">{filters.map(({ name, icon: Icon }) => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><Icon size={18} /> {name}</button>)}</div>
         {visible.length ? <div className="products">{visible.map((item) => <article className="product" key={item.sku}>
           <div className="product-image">{item.image ? <img src={item.image} alt="" /> : <ShoppingBag size={48} />}
@@ -135,7 +127,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
         </article>)}</div> : <p className="empty">{preview && storeSlug !== "senthil-stores" ?
           "This catalogue is unavailable. Choose another shop or try again." : "No groceries match your search."}</p>}
       </section>
-      <footer><Sprout size={17} /> KiranaPulse <a href="/workspace">Orders and shop workspace</a><span>{preview ? "Catalogue preview" : store}</span></footer>
+      <footer><Sprout size={17} /> KiranaPulse <nav className="workspace-links" aria-label="KiranaPulse portals"><a href="/orders">My orders</a><a href="/seller">Selling shop</a><a href="/partner">Partner offers</a></nav>{preview && <span>Catalogue preview</span>}</footer>
     </main>
     <dialog ref={dialog} className="panel">
       <div className="panel-heading"><h2>Your basket</h2><button className="icon" aria-label="Close basket" onClick={() => dialog.current?.close()}><X /></button></div>
@@ -145,7 +137,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
         <div className="total"><b>Estimated total</b><strong>{rupees(total)}</strong></div>
         {preview ? <p className="notice">Connect the store catalogue to place an order.</p> :
           <p><button className="primary" disabled={placing} onClick={placeOrder}>{placing ? "Placing order…" : "Place order"}</button></p>}
-        {checkoutError && <p role="alert">{checkoutError} <a href="/workspace">Open sign-in</a></p>}
+        {checkoutError && <p role="alert">{checkoutError} <a href="/orders">Open sign-in</a></p>}
       </> : <p className="empty">Your basket is empty.</p>}
       <button className="primary" onClick={() => dialog.current?.close()}>Continue shopping <ArrowRight size={17} /></button>
     </dialog>

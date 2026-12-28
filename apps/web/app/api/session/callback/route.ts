@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { cognito, sessionCookie } from "../settings";
+import { cognito, portal, sessionCookie } from "../settings";
 
 export async function GET(request: Request) {
   const config = cognito();
@@ -8,9 +8,11 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
-  const [expected, verifier] = ((await cookies()).get("kp_oauth")?.value ?? "").split(".");
+  const [expected, verifier, destination] = ((await cookies()).get("kp_oauth")?.value ?? "").split(".");
   const finish = (error = false) => {
-    const response = NextResponse.redirect(new URL(error ? "/workspace?signin=failed" : "/workspace", config.origin));
+    const location = new URL(portal(destination), config.origin);
+    if (error) location.searchParams.set("signin", "failed");
+    const response = NextResponse.redirect(location);
     response.cookies.delete("kp_oauth");
     return response;
   };
