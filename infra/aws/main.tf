@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.11"
   required_providers {
     aws = {
       source  = "hashicorp/aws"
@@ -68,7 +68,7 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid"]
-  callback_urls                        = ["${var.app_origin}/api/session/callback"]
+  callback_urls                        = concat(["${var.app_origin}/api/session/callback"], var.enable_demo_edge ? ["https://${aws_cloudfront_distribution.demo[0].domain_name}/api/session/callback"] : [])
   logout_urls                          = ["${var.app_origin}/workspace"]
   prevent_user_existence_errors        = "ENABLED"
 }

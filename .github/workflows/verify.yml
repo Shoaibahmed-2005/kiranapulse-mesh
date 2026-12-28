@@ -54,5 +54,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t kiranapulse-api:ci apps/api
+      - run: docker build -f apps/api/Dockerfile -t kiranapulse-api:ci .
       - run: docker build -t kiranapulse-web:ci apps/web

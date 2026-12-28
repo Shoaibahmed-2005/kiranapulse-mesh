@@ -13,7 +13,7 @@ from admin import router as admin_router
 from payments import router as payments_router
 
 app = FastAPI(title="KiranaPulse Mesh API")
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
 app.include_router(checkout_router)
 app.include_router(relay_router)
 app.include_router(admin_router)

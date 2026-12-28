@@ -1,0 +1,10 @@
+*
+!apps/
+!apps/api/
+!apps/api/*.py
+!apps/api/requirements.txt
+!database/
+!database/**
+!scripts/
+!scripts/setup-local-db.py
+!scripts/initialize-demo.py

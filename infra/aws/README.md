@@ -34,11 +34,13 @@ $env:AWS_PROFILE = 'kiranapulse'
 terraform plan -var 'cognito_domain_prefix=kiranapulse-shoaib-mumbai' -var 'enable_demo_network=true' -var 'enable_demo_registries=true' -var 'enable_demo_database=true'
 ```
 
-This plans two availability zones, two private subnets for the load balancer and PostgreSQL, two subnets for task outbound traffic, two ECR repositories, and one private single-AZ PostgreSQL 17 instance. PostgreSQL accepts traffic only from the task security group. The preview uses one small Fargate task, with the web server, API and relay worker sharing the task network. The intended public entry is the CloudFront-provided HTTPS hostname through an internal ALB. ECS, ALB, CloudFront, and the deployment migration job are still to be implemented.
+This plans two availability zones, two private subnets for the load balancer and PostgreSQL, two subnets for task outbound traffic, two ECR repositories, and one private single-AZ PostgreSQL 17 instance. PostgreSQL accepts traffic only from the task security group. Add `enable_demo_builder=true` to create the CodeBuild image builder. Start that build with `BUILD_COMMIT` set to a full SHA from this repository.
 
 At Mumbai on-demand list rates, the planned steady-use baseline is approximately **$1.90 for 24 hours** or **$58 for 730 hours**, before credits or additional usage. This includes a db.t4g.micro instance at $0.021/hour, 20 GB gp3 at $0.131/GB-month, one Linux x86 Fargate task at 0.5 vCPU and 1 GB, the ALB hourly charge, and one task public IPv4 address. It excludes ALB capacity units, image storage, Secrets Manager, CloudFront usage, logs, transfers, and extra snapshots. No NAT Gateway is planned. Keep the first run short and review actual usage before leaving it running.
 
-No custom domain is required. When the AWS-generated HTTPS hostname is available, add it to the Cognito app client alongside the local callback and use it as the ECS web service's `APP_ORIGIN`.
+Add `enable_demo_edge=true` to plan the internal ALB and CloudFront HTTPS edge. No custom domain is required. Terraform connects the generated URL to Cognito while retaining the local callback.
+
+After both commit-tagged images exist, set `demo_image_tag` to that SHA. Supply `demo_secret` as an ephemeral Terraform input with `APP_DATABASE_PASSWORD`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `DEMO_SELLER_SUB`, `DEMO_PARTNER_SUB`, and `DEMO_ADMIN_SUB`. Keep the ECS service at `demo_task_count=0` until the one-off `bootstrap_task` exits successfully. Run it in a demo egress subnet, using the task security group and an assigned public IP for AWS service access. The bootstrap task uses the RDS-managed owner secret to migrate the private database and create the limited application role. The web, API, and relay worker run together in one task with `demo_task_count=1`. The running API uses the application role. Raise `demo_secret_version` when rotating the write-only input.
 
 ## Optional Google sign-in
 

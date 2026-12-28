@@ -22,7 +22,9 @@ services:
       timeout: 3s
       retries: 20
   api:
-    build: ./apps/api
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
     environment:
       DATABASE_URL: postgresql://kiranapulse:local-development-only@db:5432/kiranapulse
     depends_on:
@@ -31,7 +33,9 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
   relay-worker:
-    build: ./apps/api
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
     command: ["python", "relay_worker.py"]
     environment:
       DATABASE_URL: postgresql://kiranapulse:local-development-only@db:5432/kiranapulse

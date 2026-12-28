@@ -9,6 +9,27 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
 
+def migrate(database, root):
+    database.execute("""
+        CREATE TABLE IF NOT EXISTS local_schema_migrations (
+            filename text PRIMARY KEY
+        )
+        """)
+    for migration in sorted((root / "database/migrations").glob("*.sql")):
+        with database.transaction():
+            database.execute("LOCK TABLE local_schema_migrations IN EXCLUSIVE MODE")
+            applied = database.execute(
+                "SELECT 1 FROM local_schema_migrations WHERE filename = %s",
+                (migration.name,),
+            ).fetchone()
+            if not applied:
+                database.execute(migration.read_text(encoding="utf-8"))
+                database.execute(
+                    "INSERT INTO local_schema_migrations VALUES (%s)", (migration.name,)
+                )
+    database.execute((root / "database/seed.sql").read_text(encoding="utf-8"))
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
     load_dotenv(root / ".env")
@@ -31,24 +52,7 @@ def main() -> None:
                 admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier("kiranapulse")))
 
         with psycopg.connect(**settings, autocommit=True) as database:
-            database.execute("""
-                CREATE TABLE IF NOT EXISTS local_schema_migrations (
-                    filename text PRIMARY KEY
-                )
-                """)
-            for migration in sorted((root / "database/migrations").glob("*.sql")):
-                with database.transaction():
-                    database.execute("LOCK TABLE local_schema_migrations IN EXCLUSIVE MODE")
-                    applied = database.execute(
-                        "SELECT 1 FROM local_schema_migrations WHERE filename = %s",
-                        (migration.name,),
-                    ).fetchone()
-                    if not applied:
-                        database.execute(migration.read_text(encoding="utf-8"))
-                        database.execute(
-                            "INSERT INTO local_schema_migrations VALUES (%s)", (migration.name,)
-                        )
-            database.execute((root / "database/seed.sql").read_text(encoding="utf-8"))
+            migrate(database, root)
     except psycopg.OperationalError:
         raise SystemExit("PostgreSQL connection failed. Check the server, user, port, and password.")
     print("KiranaPulse catalogue schema and demo data are ready.")
