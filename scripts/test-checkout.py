@@ -62,6 +62,7 @@ def main():
         with TestClient(app) as client:
             assert client.post("/orders", json=payload(first_id)).status_code == 401
             app.dependency_overrides[current_user] = lambda: customer
+            assert client.get("/session/portals").json() == {"portals": ["/orders"]}
             assert client.get("/merchant/orders").status_code == 403
             assert client.get("/partner/offers").status_code == 403
             assert client.get("/admin/summary").status_code == 403
@@ -73,6 +74,7 @@ def main():
             winner = next(order for order in orders if order["status"] == "confirmed")
             sourcing = next(order for order in orders if order["status"] == "sourcing")
             app.dependency_overrides[current_user] = lambda: seller
+            assert client.get("/session/portals").json() == {"portals": ["/seller"]}
             sourced = client.post(f"/merchant/orders/{sourcing['id']}/source")
             assert sourced.status_code == 200 and sourced.json()["attempts"][0]
             first_attempt = sourced.json()["attempts"][0]
@@ -82,6 +84,7 @@ def main():
                 db.execute("UPDATE relay_attempts SET expires_at = now() WHERE id = %s", (first_attempt,))
             assert advance_expired_offers() >= 1
             app.dependency_overrides[current_user] = lambda: partner
+            assert client.get("/session/portals").json() == {"portals": ["/partner"]}
             assert client.get("/merchant/orders").status_code == 403
             offer, = client.get("/partner/offers").json()
             attempt = offer["id"]
@@ -159,6 +162,7 @@ def main():
             assert client.get("/admin/summary").status_code == 403
             assert client.get("/admin/exports/customers").status_code == 403
             app.dependency_overrides[current_user] = lambda: admin
+            assert client.get("/session/portals").json() == {"portals": ["/admin"]}
             summary = client.get("/admin/summary").json()
             assert summary["completed_orders"] >= 2
             row = next(row for row in summary["recent_orders"] if row["reference"] == delivery["id"][:8])

@@ -11,8 +11,8 @@ export async function GET(request: Request) {
   const transactionCookie = state && /^[A-Za-z0-9_-]{43}$/.test(state) ? `kp_oauth_${state}` : null;
   const [verifier, destination] = (transactionCookie ?
     (await cookies()).get(transactionCookie)?.value ?? "" : "").split(".");
-  const finish = (error = false) => {
-    const location = new URL(portal(destination), config.origin);
+  const finish = (error = false, target = portal(destination)) => {
+    const location = new URL(target, config.origin);
     if (error) location.searchParams.set("signin", "failed");
     const response = NextResponse.redirect(location);
     if (transactionCookie) response.cookies.delete(transactionCookie);
@@ -34,8 +34,22 @@ export async function GET(request: Request) {
     const session = await token.json();
     if (typeof session.access_token !== "string" ||
         !Number.isInteger(session.expires_in) || session.expires_in <= 0) return finish(true);
-    const response = finish();
-    response.cookies.set(portalCookie(portal(destination)), session.access_token, {
+    const api = process.env.API_URL;
+    if (!api) return finish(true);
+    const access = await fetch(new URL("/session/portals", api), {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!access.ok) return finish(true);
+    const { portals } = await access.json();
+    if (!Array.isArray(portals)) return finish(true);
+    const allowed = portals.filter((path) => typeof path === "string" && portal(path) === path);
+    const requested = portal(destination);
+    const target = allowed.includes(requested) ? requested : allowed[0];
+    if (!target) return finish(true);
+    const response = finish(false, target);
+    response.cookies.set(portalCookie(target), session.access_token, {
       ...sessionCookie, maxAge: session.expires_in,
     });
     return response;

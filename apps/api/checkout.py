@@ -48,6 +48,20 @@ def require_customer(db, user_id):
         raise HTTPException(403, "Use a customer account for shopping and order history")
 
 
+@router.get("/session/portals")
+def session_portals(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        rows = db.execute(
+            """
+            SELECT DISTINCT portal_role AS role FROM merchant_memberships WHERE user_id = %s
+            UNION SELECT 'admin' AS role FROM platform_admins WHERE user_id = %s
+            """, (user_id, user_id),
+        ).fetchall()
+    roles = {row["role"] for row in rows}
+    allowed = [f"/{role}" for role in ("admin", "seller", "partner") if role in roles]
+    return {"portals": allowed or ["/orders"]}
+
+
 def read_order(db, order_id: UUID):
     order = db.execute(
         """
