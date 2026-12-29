@@ -185,6 +185,12 @@ def main():
             assert client.get("/session/portals").json() == {"portals": ["/admin"]}
             summary = client.get("/admin/summary").json()
             assert summary["completed_orders"] >= 2
+            assert summary["captured_sales_paise"] >= 6600
+            daily = summary["daily_orders"]
+            assert len(daily) == 7 and all(day["placed"] >= day["completed"] for day in daily)
+            assert [day["day"] for day in daily] == sorted({day["day"] for day in daily})
+            customer_row = next(row for row in summary["recent_customers"] if row["customer_id"] == str(customer))
+            assert customer_row["orders"] >= customer_row["completed_orders"] >= 2
             row = next(row for row in summary["recent_orders"] if row["reference"] == delivery["id"][:8])
             assert row["test_paid"] and row["status"] == "completed"
             assert set(row) == {"reference", "store", "status", "fulfillment", "total_paise", "created_at", "test_paid"}

@@ -1,9 +1,9 @@
-import { Boxes, ClipboardList, Download, LayoutDashboard, LogOut, Network, ShoppingBag, Store } from "lucide-react";
+import { Activity, Boxes, ClipboardList, Download, LayoutDashboard, LogOut, Network, ShoppingBag, Store, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Wordmark } from "./wordmark";
 
-export function OperationsShell({ path, title, description, signedIn, children }: {
-  path: string; title: string; description: string; signedIn: boolean; children: ReactNode;
+export function OperationsShell({ path, title, description, signedIn, showAdminNavigation, children }: {
+  path: string; title: string; description: string; signedIn: boolean; showAdminNavigation?: boolean; children: ReactNode;
 }) {
   const admin = path === "/admin";
   const customer = path === "/orders";
@@ -12,9 +12,11 @@ export function OperationsShell({ path, title, description, signedIn, children }
   return <div className={admin ? "ops-shell" : customer ? "portal-shell portal-customer" : "portal-shell portal-merchant"}>
     {admin && <aside className="ops-sidebar">
       <a className="ops-brand" href="/admin" aria-label="KiranaPulse admin"><Wordmark /></a>
-      {signedIn && <nav aria-label="Admin sections">
+      {showAdminNavigation && <nav aria-label="Admin sections">
         <a href="/admin" aria-current="page"><LayoutDashboard size={18} /> Overview</a>
-        <a href="#recent-orders"><ClipboardList size={18} /> Recent orders</a>
+        <a href="#order-activity"><Activity size={18} /> Activity</a>
+        <a href="#recent-orders"><ClipboardList size={18} /> Orders</a>
+        <a href="#customers"><Users size={18} /> Customers</a>
         <a href="#exports"><Download size={18} /> Exports</a>
       </nav>}
     </aside>}

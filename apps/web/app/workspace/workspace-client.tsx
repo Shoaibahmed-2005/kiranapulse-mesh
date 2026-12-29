@@ -30,7 +30,7 @@ declare global {
   }
 }
 
-export default function Workspace({ view, signInFailed = false }: { view: View; signInFailed?: boolean }) {
+export default function Workspace({ view, signInResult }: { view: View; signInResult?: string }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [settlement, setSettlement] = useState<Settlement[]>([]);
@@ -134,12 +134,13 @@ export default function Workspace({ view, signInFailed = false }: { view: View; 
     description={views[view].description} signedIn={error === "" || error?.startsWith("Sign in with an account") === true ||
       error?.startsWith("Use a customer account") === true}>
     {view === "customer" && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
+    {signInResult === "forbidden" && <p className="ops-notice" role="alert">This account does not have access to this workspace.</p>}
+    {signInResult === "failed" && <p className="ops-notice" role="alert">Sign-in couldn’t be completed. Please try again.</p>}
     {notice && <p role="status" className="ops-notice">{notice}</p>}
     {error === null ? <p role="status">Loading your workspace…</p> :
       error === "Sign in first" || error === "Session is invalid or expired" ?
       <section className="workspace-card sign-in">
         <h2>Sign in</h2>
-        {signInFailed && <p role="alert">Sign-in couldn’t be completed. Please try again.</p>}
         <a className="primary" href={`/api/session?returnTo=${encodeURIComponent(views[view].path)}`}>Continue to secure sign-in</a>
       </section> : error ? <section className="workspace-card sign-in"><p role="alert">{error}</p>
         <a className="ops-secondary" href={`/api/session?returnTo=${encodeURIComponent(views[view].path)}`}>Switch account</a></section> : <>

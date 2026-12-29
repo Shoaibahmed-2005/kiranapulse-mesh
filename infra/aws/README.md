@@ -23,7 +23,7 @@ INSERT INTO platform_admins (user_id) VALUES ('<admin-sub>'::uuid);
 
 ## Hosted database
 
-Supply the two private subnets in separate Availability Zones, their VPC, the application security group, and an approved instance size through `database_network`. The database only allows PostgreSQL connections from the API security group. Run migrations from inside that network, then use a dedicated application database role for the API and a separate role for schema changes. Configure PostgreSQL TLS with certificate validation. Keep database credentials in AWS Secrets Manager. This stack creates the database and identity layer. The ECS deployment, migration job, and secret injection are separate work.
+The demo network supplies private subnets in two Availability Zones and a security group for the ECS tasks. An existing network can supply these values and an instance size through `database_network`. The database accepts PostgreSQL connections from the ECS task security group. The bootstrap task runs migrations with the RDS-managed owner credential. The running API uses its dedicated database role and verifies the RDS certificate. AWS Secrets Manager stores both credentials.
 
 ### Mumbai demo plan
 
@@ -35,6 +35,8 @@ terraform plan -var 'cognito_domain_prefix=kiranapulse-shoaib-mumbai' -var 'enab
 ```
 
 This plans two availability zones, two private subnets for the load balancer and PostgreSQL, two subnets for task outbound traffic, two ECR repositories, and one private single-AZ PostgreSQL 17 instance. PostgreSQL accepts traffic only from the task security group. Add `enable_demo_builder=true` to create the CodeBuild image builder. Start that build with `BUILD_COMMIT` set to a full SHA from this repository.
+
+If CodeBuild cannot start a build in the account, apply with `enable_github_builder=true` and `enable_demo_registries=true`. Run **Publish demo images** from the repository's Actions tab on `main` and supply the `github_image_builder_role` Terraform output. GitHub obtains a temporary AWS credential through OIDC. The role can push only to the two KiranaPulse ECR repositories. Both images are tagged with the workflow commit SHA. If the AWS account already has a GitHub OIDC provider, pass its ARN in `github_oidc_provider_arn`.
 
 At Mumbai on-demand list rates, the planned steady-use baseline is approximately **$1.90 for 24 hours** or **$58 for 730 hours**, before credits or additional usage. This includes a db.t4g.micro instance at $0.021/hour, 20 GB gp3 at $0.131/GB-month, one Linux x86 Fargate task at 0.5 vCPU and 1 GB, the ALB hourly charge, and one task public IPv4 address. It excludes ALB capacity units, image storage, Secrets Manager, CloudFront usage, logs, transfers, and extra snapshots. No NAT Gateway is planned. Keep the first run short and review actual usage before leaving it running.
 

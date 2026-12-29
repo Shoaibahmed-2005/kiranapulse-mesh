@@ -59,6 +59,7 @@ def summary(user_id: Annotated[UUID, Depends(current_user)]):
             """
             SELECT count(DISTINCT customer_id) AS customers, count(*) AS orders,
                    count(*) FILTER (WHERE status = 'completed') AS completed_orders,
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled_orders,
                    (SELECT count(*) FROM stores) AS stores,
                    (SELECT count(*) FROM relay_attempts WHERE status = 'accepted') AS accepted_relays,
                    count(*) FILTER (WHERE status = 'sourcing') AS sourcing_orders,
@@ -66,10 +67,35 @@ def summary(user_id: Annotated[UUID, Depends(current_user)]):
                    (SELECT count(*) FROM relay_attempts WHERE status = 'offered'
                     AND expires_at > clock_timestamp()) AS active_offers,
                    (SELECT COALESCE(sum(commission_paise), 0)::bigint FROM test_payments
-                    WHERE captured_at IS NOT NULL) AS test_earnings_paise
+                    WHERE captured_at IS NOT NULL) AS test_earnings_paise,
+                   (SELECT COALESCE(sum(amount_paise), 0)::bigint FROM test_payments
+                    WHERE captured_at IS NOT NULL) AS captured_sales_paise
             FROM orders
             """
         ).fetchone()
+        summary["daily_orders"] = db.execute(
+            """
+            WITH days AS (
+                SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date - n AS day
+                FROM generate_series(0, 6) AS series(n)
+            )
+            SELECT d.day, count(o.id) AS placed,
+                   count(o.id) FILTER (WHERE o.status = 'completed') AS completed
+            FROM days d LEFT JOIN orders o
+              ON o.created_at >= (d.day::timestamp AT TIME ZONE 'Asia/Kolkata')
+             AND o.created_at < ((d.day + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')
+            GROUP BY d.day ORDER BY d.day
+            """
+        ).fetchall()
+        summary["recent_customers"] = db.execute(
+            """
+            SELECT customer_id, count(*) AS orders,
+                   count(*) FILTER (WHERE status = 'completed') AS completed_orders,
+                   max(created_at) AS last_order_at
+            FROM orders GROUP BY customer_id
+            ORDER BY last_order_at DESC, customer_id LIMIT 10
+            """
+        ).fetchall()
         summary["recent_orders"] = db.execute(
             """
             SELECT left(o.id::text, 8) AS reference, s.name AS store, o.status, o.fulfillment,

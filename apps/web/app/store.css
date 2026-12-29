@@ -124,6 +124,17 @@ fieldset label{display:block;margin:7px 0}
 .ops-queue,.ops-export{display:grid;gap:8px}
 .ops-queue div,.ops-export a{display:flex;justify-content:space-between;gap:8px}
 .ops-queue dd{margin:0;font-weight:800}
+.ops-chart-key{display:flex;gap:16px;font-size:13px;color:#435a4e}
+.ops-chart-key span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:2px;background:#8da791}
+.ops-chart-key span:last-child::before{background:#245540}
+.ops-chart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:0;padding:0;list-style:none;text-align:center;font-variant-numeric:tabular-nums}
+.ops-chart li{min-width:0;display:grid;gap:5px;font-size:clamp(10px,2vw,13px)}
+.ops-chart-track{height:110px;display:flex;align-items:end;justify-content:center;gap:3px;padding-inline:4px;border-bottom:1px solid #d6e0d5;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#e7ece4 calc(25% - 1px) 25%)}
+.ops-chart-track div{width:min(40%,22px);border-radius:4px 4px 0 0;background:#8da791}
+.ops-chart-track div:last-child{background:#245540}
+.ops-flow{list-style:none;padding:0;display:grid;gap:8px}
+.ops-flow li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px;background:#eaf0e6;border-radius:8px}
+.ops-flow li+li{border-left:3px solid #8da791}
 .portal-shell{min-height:100dvh}
 .portal-customer{background:#faf8ef}
 .portal-merchant{background:#f3f5ed}
