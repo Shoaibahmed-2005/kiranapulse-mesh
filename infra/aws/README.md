@@ -44,6 +44,8 @@ At Mumbai on-demand list rates, the planned steady-use baseline is approximately
 
 Add `enable_demo_edge=true` to plan the internal ALB and CloudFront HTTPS edge. No custom domain is required. Terraform connects the generated URL to Cognito while retaining the local callback.
 
+Set `demo_https_provider=api-gateway` to use an API Gateway HTTPS endpoint if CloudFront distribution creation is unavailable. The gateway reaches the same internal ALB over a VPC link, and Terraform adds the gateway HTTPS callback to Cognito. Use the `demo_url` output for the demo.
+
 After both commit-tagged images exist, set `demo_image_tag` to that SHA. Supply `demo_secret` as an ephemeral Terraform input with `APP_DATABASE_PASSWORD`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `DEMO_SELLER_SUB`, `DEMO_PARTNER_SUB`, and `DEMO_ADMIN_SUB`. Keep the ECS service at `demo_task_count=0` until the one-off `bootstrap_task` exits successfully. Run it in a demo egress subnet, using the task security group and an assigned public IP for AWS service access. The bootstrap task uses the RDS-managed owner secret to migrate the private database and create the limited application role. The web, API, and relay worker run together in one task with `demo_task_count=1`. The running API uses the application role. Raise `demo_secret_version` when rotating the write-only input.
 
 ## Optional Google sign-in

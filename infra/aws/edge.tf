@@ -3,6 +3,23 @@ variable "enable_demo_edge" {
   default = false
 }
 
+variable "demo_https_provider" {
+  type    = string
+  default = "cloudfront"
+  validation {
+    condition     = contains(["cloudfront", "api-gateway"], var.demo_https_provider)
+    error_message = "Choose cloudfront or api-gateway."
+  }
+}
+
+locals {
+  demo_origin = !var.enable_demo_edge ? null : (
+    var.demo_https_provider == "cloudfront"
+    ? "https://${one(aws_cloudfront_distribution.demo[*].domain_name)}"
+    : one(aws_apigatewayv2_api.demo[*].api_endpoint)
+  )
+}
+
 data "aws_ec2_managed_prefix_list" "cloudfront" {
   count = var.enable_demo_edge ? 1 : 0
   name  = "com.amazonaws.global.cloudfront.origin-facing"
@@ -104,7 +121,7 @@ data "aws_cloudfront_origin_request_policy" "dynamic" {
 }
 
 resource "aws_cloudfront_distribution" "demo" {
-  count       = var.enable_demo_edge ? 1 : 0
+  count       = var.enable_demo_edge && var.demo_https_provider == "cloudfront" ? 1 : 0
   enabled     = true
   comment     = "KiranaPulse demo"
   price_class = "PriceClass_All"
@@ -137,5 +154,5 @@ resource "aws_cloudfront_distribution" "demo" {
 }
 
 output "demo_url" {
-  value = var.enable_demo_edge ? "https://${aws_cloudfront_distribution.demo[0].domain_name}" : null
+  value = local.demo_origin
 }

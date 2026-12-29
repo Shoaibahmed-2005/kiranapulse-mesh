@@ -36,7 +36,7 @@ locals {
     { name = "COGNITO_ISSUER", value = "https://cognito-idp.ap-south-1.amazonaws.com/${aws_cognito_user_pool.app.id}" },
   ])
   web_environment = local.runtime_enabled ? [
-    { name = "APP_ORIGIN", value = "https://${aws_cloudfront_distribution.demo[0].domain_name}" },
+    { name = "APP_ORIGIN", value = local.demo_origin },
     { name = "API_URL", value = "http://127.0.0.1:8000" },
     { name = "COGNITO_DOMAIN", value = "https://${aws_cognito_user_pool_domain.app.domain}.auth.ap-south-1.amazoncognito.com" },
     { name = "COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.web.id },

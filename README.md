@@ -2,6 +2,8 @@
 
 A grocery fulfillment system for neighbourhood shops. When the selling shop runs out of an item, it can request the exact SKU from a nearby partner and keep the customer’s basket together. Built for the BIMTECH Build to Lead Challenge, Retail, D2C & Consumer Tech.
 
+**AWS demo** · [Storefront](https://rcc6oj4je4.execute-api.ap-south-1.amazonaws.com) · [Seller](https://rcc6oj4je4.execute-api.ap-south-1.amazonaws.com/seller) · [Partner](https://rcc6oj4je4.execute-api.ap-south-1.amazonaws.com/partner) · [Admin](https://rcc6oj4je4.execute-api.ap-south-1.amazonaws.com/admin)
+
 ## Verified results
 
 | Check | Result |
@@ -12,13 +14,14 @@ A grocery fulfillment system for neighbourhood shops. When the selling shop runs
 | Payment and settlement | A real Razorpay **Test Mode** flow completed a **₹66** order and recorded a **₹64.40** supplier payable. Regression checks reject fulfillment before capture and prevent duplicate ledger entries. |
 | Responsive UI | Chrome checks exercised shop discovery, basket controls and role-specific navigation at **390 px** and **1440 px**. |
 
-These are local and sandbox results. See [current status and limitations](docs/build-status.md). A public HTTPS demo URL is pending the AWS deployment. The local demo instructions below work without a hosted URL.
+The AWS HTTPS smoke check verified PostgreSQL-backed store discovery, storefront images, authentication gates on all four portals, and secure Cognito redirects. The signed-in Razorpay Test Mode flow was verified locally. The hosted checkout acceptance run is tracked in [build status](docs/build-status.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    B["Browser · storefront and role workspaces"] --> W["Next.js · session and API proxy"]
+    B["Browser · storefront and role workspaces"] --> G["API Gateway HTTPS · private load balancer"]
+    G --> W["Next.js · session and API proxy"]
     W <--> C["Amazon Cognito · hosted sign-in"]
     W --> A["FastAPI · checkout and fulfillment"]
     A --> P[("PostgreSQL · stock, orders, payments and ledger")]
@@ -26,7 +29,7 @@ flowchart LR
     X["Relay expiry worker"] --> P
 ```
 
-**Stack:** Next.js App Router, React, TypeScript, FastAPI, Python, PostgreSQL, Cognito, Razorpay Test Mode, Docker, Terraform, and GitHub Actions. The AWS deployment target is ECS/Fargate with ECR, private RDS, and CloudFront HTTPS.
+**Stack:** Next.js App Router, React, TypeScript, FastAPI, Python, PostgreSQL, Cognito, Razorpay Test Mode, Docker, Terraform, and GitHub Actions. The Mumbai demo runs on ECS/Fargate with ECR, private RDS, and API Gateway HTTPS.
 
 ## Repository layout
 
