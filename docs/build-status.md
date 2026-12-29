@@ -6,7 +6,7 @@
 - Stockout relay with atomic reservations, a timed offer worker, exact-SKU confirmation, pickup and delivery transitions, weekly supplier payables, and role-scoped views.
 - A signed-in local sandbox run produced a captured Razorpay Test Mode payment for a completed ₹66 order and a ₹64.40 supplier payable.
 - Fulfillment now requires verified capture. The API blocks unpaid and pending orders and the seller view shows Awaiting payment. Earlier completed test orders remain in local history.
-- Admin dashboard with seven-day order activity in India time, fulfillment-stage counts, recent purchases and customer IDs, captured test sales, commission, and three audited CSV exports.
+- Admin dashboard with seven-day order activity in India time, fulfillment-stage counts, recent purchases and customer IDs, captured test sales, commission, and four audited CSV exports.
 - Sign-in stays on the requested workspace and denies an account that lacks that role. A local browser-session regression with controlled identity responses confirmed that partner sign-out leaves the admin session active.
 - Mobile discovery tested against local PostgreSQL and portal navigation and basket interactions exercised in Chrome.
 

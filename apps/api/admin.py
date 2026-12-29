@@ -8,9 +8,20 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from checkout import connect, current_user
 
 router = APIRouter(prefix="/admin")
-Dataset = Literal["customers", "selling-stores", "partners"]
+Dataset = Literal["customers", "selling-stores", "partners", "orders"]
 
 EXPORTS = {
+    "orders": (
+        ("order_id", "customer_id", "store", "status", "fulfillment",
+         "total_paise", "test_paid", "created_at"),
+        """
+        SELECT o.id AS order_id, o.customer_id, s.name AS store, o.status, o.fulfillment,
+               o.total_paise, p.captured_at IS NOT NULL AS test_paid, o.created_at
+        FROM orders o JOIN stores s ON s.id = o.store_id
+        LEFT JOIN test_payments p ON p.order_id = o.id
+        ORDER BY o.created_at DESC, o.id DESC
+        """,
+    ),
     "customers": (
         ("customer_id", "orders", "completed_orders"),
         """

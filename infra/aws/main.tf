@@ -139,7 +139,7 @@ resource "aws_db_instance" "app" {
   publicly_accessible         = false
   db_subnet_group_name        = aws_db_subnet_group.app[0].name
   vpc_security_group_ids      = [aws_security_group.database[0].id]
-  backup_retention_period     = 7
+  backup_retention_period     = var.enable_demo_database ? 1 : 7
   deletion_protection         = true
   final_snapshot_identifier   = "kiranapulse-postgresql-final"
 }

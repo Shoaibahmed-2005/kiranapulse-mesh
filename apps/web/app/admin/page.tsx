@@ -106,7 +106,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <section className="workspace-card" id="exports">
             <h2>Export centre</h2>
             <div className="ops-export">
-              {([["customers", "Customers"], ["selling-stores", "Selling stores"], ["partners", "Partners"]] as const)
+              {([["orders", "Orders"], ["customers", "Customers"], ["selling-stores", "Selling stores"], ["partners", "Partners"]] as const)
                 .map(([slug, label]) => <a className="ops-secondary" key={slug} href={`/api/mesh/admin/exports/${slug}`}>{label} CSV <ArrowDownToLine size={16} /></a>)}
             </div>
           </section>

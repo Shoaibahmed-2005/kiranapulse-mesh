@@ -181,6 +181,7 @@ def main():
             assert client.post(f"{fulfillment}/complete").json()["status"] == "completed"
             assert client.get("/admin/summary").status_code == 403
             assert client.get("/admin/exports/customers").status_code == 403
+            assert client.get("/admin/exports/orders").status_code == 403
             app.dependency_overrides[current_user] = lambda: admin
             assert client.get("/session/portals").json() == {"portals": ["/admin"]}
             summary = client.get("/admin/summary").json()
@@ -198,6 +199,7 @@ def main():
                 ("customers", "customer_id,orders,completed_orders"),
                 ("selling-stores", "slug,name,orders,completed_orders"),
                 ("partners", "slug,name,offers,accepted_offers"),
+                ("orders", "order_id,customer_id,store,status,fulfillment,total_paise,test_paid,created_at"),
             ):
                 exported = client.get(f"/admin/exports/{dataset}")
                 assert exported.status_code == 200 and exported.text.startswith(header)
@@ -205,7 +207,7 @@ def main():
             with connect() as db:
                 assert db.execute(
                     "SELECT count(*) AS total FROM admin_export_log WHERE admin_id = %s", (admin,)
-                ).fetchone()["total"] == 4
+                ).fetchone()["total"] == 5
             stores = client.get("/stores", params={"lat": 13.0588, "lng": 80.2756, "radius_m": 1000}).json()
             assert stores[0]["slug"] == "senthil-stores" and stores[1]["slug"] == "murugan-provision"
         print("PASS: checkout, role boundaries, expiry, fulfillment, ranking, audited exports, and mocked Razorpay verification")
