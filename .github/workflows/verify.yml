@@ -50,6 +50,7 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npm run build
+      - run: node ../../scripts/test-portal-sessions.mjs
   container-images:
     runs-on: ubuntu-latest
     steps:

@@ -102,6 +102,7 @@ $env:PYTHONPATH = 'apps/api'
 python scripts/test-auth.py
 python scripts/test-checkout.py
 npm --prefix apps/web run build
+node scripts/test-portal-sessions.mjs
 ```
 
 GitHub Actions runs the API checks with a disposable PostgreSQL service, builds the Next.js app, and builds both Docker images. Tests cover portal access, checkout retries, reservation contention, relay expiry, unpaid fulfillment, Razorpay verification with fixtures, and audited CSV exports.
