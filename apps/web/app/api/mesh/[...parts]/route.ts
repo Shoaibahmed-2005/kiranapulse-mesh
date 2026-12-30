@@ -4,8 +4,8 @@ import { portalCookie } from "../../session/settings";
 
 const id = "[0-9a-f-]{36}";
 const allowed = {
-  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement)|partner/offers|admin/(summary|exports/(customers|selling-stores|partners|orders)))$`, "i"),
-  POST: new RegExp(`^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision)$`, "i"),
+  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement)|partner/offers|admin/(summary|memberships|exports/(customers|selling-stores|partners|orders)))$`, "i"),
+  POST: new RegExp(`^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?)$`, "i"),
 };
 
 async function proxy(request: Request, { params }: { params: Promise<{ parts: string[] }> }) {

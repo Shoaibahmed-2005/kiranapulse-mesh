@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Storefront, type Product } from "./storefront";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,21 @@ async function readCatalogue(slug: string): Promise<Catalogue | null> {
   } catch {
     return null;
   }
+}
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ store?: string }>;
+}): Promise<Metadata> {
+  const selected = (await searchParams).store;
+  const slug = typeof selected === "string" && /^[a-z0-9-]{1,100}$/.test(selected) ? selected : "senthil-stores";
+  const catalogue = await readCatalogue(slug);
+  const storeName = catalogue?.store ?? (slug === "senthil-stores" ? "Senthil Stores" : "Shop unavailable");
+  return {
+    title: `KiranaPulse | ${storeName}`,
+    description: `Shop your neighbourhood groceries from ${storeName}.`,
+  };
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ store?: string }> }) {

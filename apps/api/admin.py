@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
 
 from checkout import connect, current_user
 
@@ -138,3 +139,81 @@ def export(dataset: Dataset, user_id: Annotated[UUID, Depends(current_user)]):
         "Content-Disposition": f'attachment; filename="kiranapulse-{dataset}.csv"',
         "Cache-Control": "no-store",
     })
+
+
+class MembershipGrant(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    store_slug: str = Field(min_length=1, max_length=100)
+    portal_role: Literal["seller", "partner"]
+
+
+class MembershipRevoke(BaseModel):
+    user_id: UUID
+    store_slug: str = Field(min_length=1, max_length=100)
+
+
+@router.get("/memberships")
+def list_memberships(user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        require_admin(db, user_id)
+        stores = db.execute("SELECT slug, name FROM stores ORDER BY name").fetchall()
+        memberships = db.execute(
+            """
+            SELECT m.user_id, u.email, s.slug AS store_slug, s.name AS store_name, m.portal_role
+            FROM merchant_memberships m
+            JOIN stores s ON s.id = m.store_id
+            LEFT JOIN local_users u ON u.id = m.user_id
+            ORDER BY s.name, m.portal_role, u.email
+            """
+        ).fetchall()
+        return {"stores": stores, "memberships": memberships}
+
+
+@router.post("/memberships", status_code=201)
+def grant_membership(body: MembershipGrant, user_id: Annotated[UUID, Depends(current_user)]):
+    email = body.email.strip().lower()
+    with connect() as db:
+        require_admin(db, user_id)
+        account = db.execute(
+            "SELECT id, email FROM local_users WHERE email = %s",
+            (email,),
+        ).fetchone()
+        if not account:
+            raise HTTPException(404, "No registered account found for that email")
+        store = db.execute(
+            "SELECT id, slug, name FROM stores WHERE slug = %s",
+            (body.store_slug,),
+        ).fetchone()
+        if not store:
+            raise HTTPException(404, "Store not found")
+        db.execute(
+            """
+            INSERT INTO merchant_memberships (user_id, store_id, portal_role)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (user_id, store_id) DO UPDATE SET portal_role = EXCLUDED.portal_role
+            """,
+            (account["id"], store["id"], body.portal_role),
+        )
+        return {
+            "user_id": str(account["id"]),
+            "email": account["email"],
+            "store_slug": store["slug"],
+            "store_name": store["name"],
+            "portal_role": body.portal_role,
+        }
+
+
+@router.post("/memberships/revoke")
+def revoke_membership(body: MembershipRevoke, user_id: Annotated[UUID, Depends(current_user)]):
+    with connect() as db:
+        require_admin(db, user_id)
+        store = db.execute("SELECT id FROM stores WHERE slug = %s", (body.store_slug,)).fetchone()
+        if not store:
+            raise HTTPException(404, "Store not found")
+        deleted = db.execute(
+            "DELETE FROM merchant_memberships WHERE user_id = %s AND store_id = %s",
+            (body.user_id, store["id"]),
+        )
+        if not deleted.rowcount:
+            raise HTTPException(404, "Membership not found")
+        return {"revoked": True}

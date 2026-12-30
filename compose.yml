@@ -16,6 +16,8 @@ services:
       - ./database/migrations/0007_supplier_settlement.sql:/docker-entrypoint-initdb.d/07-settlement.sql:ro
       - ./database/migrations/0008_portal_roles.sql:/docker-entrypoint-initdb.d/08-portal-roles.sql:ro
       - ./database/migrations/0009_admin_order_exports.sql:/docker-entrypoint-initdb.d/09-admin-order-exports.sql:ro
+      - ./database/migrations/0010_local_users.sql:/docker-entrypoint-initdb.d/10-local-users.sql:ro
+      - ./database/migrations/0011_product_verification_fields.sql:/docker-entrypoint-initdb.d/11-product-verification.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/99-seed.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kiranapulse", "-d", "kiranapulse"]
@@ -28,6 +30,7 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       DATABASE_URL: postgresql://kiranapulse:local-development-only@db:5432/kiranapulse
+      AUTH_JWT_SECRET: local-development-only-jwt-secret-change-me-123456
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +43,7 @@ services:
     command: ["python", "relay_worker.py"]
     environment:
       DATABASE_URL: postgresql://kiranapulse:local-development-only@db:5432/kiranapulse
+      AUTH_JWT_SECRET: local-development-only-jwt-secret-change-me-123456
     depends_on:
       db:
         condition: service_healthy

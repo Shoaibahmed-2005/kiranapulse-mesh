@@ -3,8 +3,14 @@ import { NextResponse } from "next/server";
 import { cognito, portal, sessionCookie } from "./settings";
 
 export function GET(request: Request) {
+  const destination = portal(new URL(request.url).searchParams.get("returnTo"));
   const config = cognito();
-  if (!config) return NextResponse.json({ detail: "Cognito sign-in is not configured" }, { status: 503 });
+  if (!config) {
+    const origin = process.env.APP_ORIGIN ?? new URL(request.url).origin;
+    const login = new URL("/login", origin);
+    login.searchParams.set("returnTo", destination);
+    return NextResponse.redirect(login);
+  }
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   // Clear the Cognito SSO cookie before asking for this portal's identity.
@@ -16,7 +22,6 @@ export function GET(request: Request) {
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
   }).toString();
   const response = NextResponse.redirect(login);
-  const destination = portal(new URL(request.url).searchParams.get("returnTo"));
   response.cookies.set(`kp_oauth_${state}`, [verifier, destination].join("."), { ...sessionCookie, maxAge: 600 });
   return response;
 }

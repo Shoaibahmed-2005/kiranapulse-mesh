@@ -3,6 +3,7 @@ import { ArrowDownToLine, ClipboardList, Coins, Network, PackageCheck, Receipt, 
 import { OperationsShell } from "../operations-shell";
 import { portalCookie } from "../api/session/settings";
 import { orderStatus, type Order } from "../mesh-client";
+import { MembershipsPanel } from "./memberships-panel";
 
 type Summary = {
   customers: number;
@@ -120,6 +121,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </tr>)}</tbody>
           </table></div> : <p className="ops-hint">Customers appear here after their first order.</p>}
         </section>
+        <MembershipsPanel />
       </div>
     </>}
   </OperationsShell>;

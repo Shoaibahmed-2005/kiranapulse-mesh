@@ -1,29 +1,24 @@
-# Build status
+# KiranaPulse Mesh Build Status
+
+This document tracks the current repository checkpoint and verification status across branches.
+
+## Branches
+
+- **`main`** (`dc10e97`): Storefront, FastAPI checkout/relay/payment/admin APIs, PostgreSQL migrations (`0001`–`0009`), AWS Cognito auth, and Terraform deployment config.
+- **`feature/packet-verification`** (`02e5155`, pushed to `origin`): Offline partner packet-verification module (`apps/api/packet_verification.py`), relay usage example (`apps/api/packet_verification_example.py`), and 22 unit tests (`scripts/test-packet-verification.py`).
+- **`feature/local-auth`**: Local PostgreSQL email/password auth (`0010_local_users.sql`, `apps/api/local_auth.py`, `/login` UI), packet verification wired into `apps/api/relay.py` (`0011_product_verification_fields.sql`), admin seller/partner membership management, dynamic page `<title>`, and SVG favicon.
 
 ## Verified locally
 
-- Cognito sign-in and separate role sessions for customer, seller, partner, and admin. Role checks are enforced in FastAPI and PostgreSQL membership records.
-- Stockout relay with atomic reservations, a timed offer worker, exact-SKU confirmation, pickup and delivery transitions, weekly supplier payables, and role-scoped views.
-- A signed-in local sandbox run produced a captured Razorpay Test Mode payment for a completed ₹66 order and a ₹64.40 supplier payable.
-- Fulfillment now requires verified capture. The API blocks unpaid and pending orders and the seller view shows Awaiting payment. Earlier completed test orders remain in local history.
-- Admin dashboard with seven-day order activity in India time, fulfillment-stage counts, recent purchases and customer IDs, captured test sales, commission, and four audited CSV exports.
-- Sign-in stays on the requested workspace and denies an account that lacks that role. A local browser-session regression with controlled identity responses confirmed that partner sign-out leaves the admin session active.
-- Mobile discovery tested against local PostgreSQL and portal navigation and basket interactions exercised in Chrome.
+| Check | Result |
+| --- | --- |
+| Packet verification unit tests | `22/22` passed offline (`python scripts/test-packet-verification.py`). |
+| Docker Compose stack | `db` (PostgreSQL 17, healthy), `api`, and `relay-worker` running on `127.0.0.1:8000`. |
+| Store discovery & live catalogues | `GET /stores` and `GET /stores/{slug}/catalogue` return `200` for all 3 seeded Triplicane shops. |
+| Local email/password auth | `/auth/signup`, `/auth/login`, `/api/session/local`, `/api/session/logout` verified (`401` wrong password, `403` cross-portal, `200` proxy access across all 4 portals). |
+| Storefront Playwright checks | Category filter, basket add/increment/drawer, shop finder modal, store switching (`senthil-stores` → `murugan-provision`), and mobile viewport (`390×844`) verified. |
 
-## Verified on AWS
+## Pending (out of scope for local-only run)
 
-- The [Mumbai demo](https://rcc6oj4je4.execute-api.ap-south-1.amazonaws.com) runs on one healthy ECS Fargate task. API Gateway reaches its internal load balancer through a VPC link.
-- Private RDS initialization completed with the schema, restricted application database role, demo stock, and portal memberships.
-- The deployed storefront loads its images and returns nearby stores from PostgreSQL. The four protected APIs reject unauthenticated requests, and their sign-in redirects use the hosted Cognito callback with secure session cookies.
-
-## Remaining before the hosted handoff
-
-1. Verify the signed-in order, Razorpay Test Mode capture, and reporting through the HTTPS site using the existing demo accounts.
-2. Pin the verified base commit, then share the [packet-verification assignment](packet-verification-handoff.md). The supplier currently confirms an exact SKU manually. Packet photo verification and AI bill intake remain separate work.
-
-## Scope notes
-
-- The hosted demo uses an AWS-generated HTTPS hostname. Google sign-in is optional and requires a Google OAuth client.
-- Customer location uses browser geolocation on secure origins. The local Wi-Fi HTTP preview supports manual Triplicane selection.
-- The platform fee defaults to zero. Razorpay runs in Test Mode. Orders with payment attempts require manual cancellation resolution.
-- Hosted deployment commands, role grants and current topology are in the [AWS runbook](../infra/aws/README.md).
+- **Razorpay Test Mode keys:** Local checkout payment capture requires `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the API environment.
+- **AWS hosted checkpoints:** Hosted checkout acceptance run, optional Google federated sign-in, and pre-handoff AWS checks are tracked in [infra/aws/README.md](../infra/aws/README.md).

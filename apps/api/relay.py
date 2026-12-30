@@ -6,6 +6,12 @@ from pydantic import BaseModel, Field
 
 from checkout import connect, current_user, read_order
 from distance import distance_meters
+from packet_verification import (
+    OrderedProduct,
+    PacketEvidence,
+    VerificationStatus,
+    verify_packet,
+)
 
 router = APIRouter()
 
@@ -231,6 +237,8 @@ class Decision(BaseModel):
     action: Literal["accept", "decline"]
     verified_sku: str | None = None
     unit_cost_paise: int | None = Field(default=None, gt=0, strict=True)
+    barcode: str | None = None
+    extracted_fields: dict | None = None
 
 
 @router.post("/partner/offers/{attempt_id}/decision")
@@ -248,7 +256,8 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
             raise HTTPException(404, "Offer not found")
         attempt = db.execute(
             """
-            SELECT r.status, r.product_id, r.partner_id, p.sku, l.quantity, l.price_paise,
+            SELECT r.status, r.product_id, r.partner_id, p.sku, p.brand, p.variant, p.pack_grams,
+                   l.quantity, l.price_paise,
                    r.expires_at <= clock_timestamp() AS expired
             FROM relay_attempts r JOIN products p ON p.id = r.product_id
             JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
@@ -259,7 +268,32 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
             raise HTTPException(409, "Offer is no longer open")
         status = "expired" if attempt["expired"] else "declined"
         if decision.action == "accept" and not attempt["expired"]:
-            if decision.verified_sku != attempt["sku"]:
+            if decision.barcode is not None or decision.extracted_fields is not None:
+                if not attempt["brand"] or not attempt["variant"]:
+                    raise HTTPException(
+                        422,
+                        "Product is missing brand/variant metadata required for packet verification",
+                    )
+                ordered = OrderedProduct(
+                    sku=attempt["sku"],
+                    brand=attempt["brand"],
+                    variant=attempt["variant"],
+                    pack_size=f"{attempt['pack_grams']} g",
+                )
+                verification = verify_packet(
+                    ordered,
+                    PacketEvidence(
+                        barcode=decision.barcode,
+                        extracted_fields=decision.extracted_fields,
+                    ),
+                )
+                if verification.status != VerificationStatus.MATCHED:
+                    reasons = ", ".join(r.value for r in verification.reasons)
+                    raise HTTPException(
+                        422,
+                        f"Packet verification {verification.status.value}: {reasons}",
+                    )
+            elif decision.verified_sku != attempt["sku"]:
                 raise HTTPException(422, "Confirmed packet must match the requested SKU")
             if decision.unit_cost_paise is None or decision.unit_cost_paise > attempt["price_paise"]:
                 raise HTTPException(422, "Enter a unit cost no higher than the order price")
