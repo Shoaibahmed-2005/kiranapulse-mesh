@@ -1,3 +1,4 @@
+import os
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -107,11 +108,12 @@ def offer_next(db, order_id, product_id):
     if not ranked or ranked[0][0] > 1000:
         return None
     attempt = uuid4()
+    ttl_seconds = max(5, int(os.getenv("RELAY_OFFER_TTL_SECONDS", "30")))
     db.execute(
         """
         INSERT INTO relay_attempts (id, order_id, product_id, partner_id, status, expires_at)
-        VALUES (%s, %s, %s, %s, 'offered', clock_timestamp() + interval '30 seconds')
-        """, (attempt, order_id, product_id, ranked[0][1]),
+        VALUES (%s, %s, %s, %s, 'offered', clock_timestamp() + make_interval(secs => %s))
+        """, (attempt, order_id, product_id, ranked[0][1], ttl_seconds),
     )
     return attempt
 
@@ -306,6 +308,14 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
             )
             if updated.rowcount:
                 status = "accepted"
+                if os.getenv("DEMO_MODE", "").strip().lower() == "true":
+                    db.execute(
+                        """
+                        UPDATE inventory SET on_hand = on_hand + 5
+                        WHERE store_id = %s AND product_id = %s AND on_hand - reserved < 2
+                        """,
+                        (attempt["partner_id"], attempt["product_id"]),
+                    )
                 db.execute(
                     "UPDATE order_lines SET reserved_store_id = %s WHERE order_id = %s AND product_id = %s",
                     (attempt["partner_id"], order["id"], attempt["product_id"]),

@@ -3,9 +3,15 @@ import { NextResponse } from "next/server";
 import { portalCookie } from "../../session/settings";
 
 const id = "[0-9a-f-]{36}";
+const demoEnabled = process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.DEMO_MODE === "true";
 const allowed = {
   GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement)|partner/offers|admin/(summary|memberships|exports/(customers|selling-stores|partners|orders)))$`, "i"),
-  POST: new RegExp(`^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?)$`, "i"),
+  POST: new RegExp(
+    demoEnabled
+      ? `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?|demo/reset|demo/relay/${id}/expire-now)$`
+      : `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?)$`,
+    "i",
+  ),
 };
 
 async function proxy(request: Request, { params }: { params: Promise<{ parts: string[] }> }) {
@@ -13,15 +19,31 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
   if (!allowed[request.method as keyof typeof allowed]?.test(path)) {
     return NextResponse.json({ detail: "Route not found" }, { status: 404 });
   }
+  const base = process.env.API_URL;
+  if (!base) return NextResponse.json({ detail: "Order service is not configured" }, { status: 503 });
+  if (path === "demo/reset") {
+    try {
+      const result = await fetch(new URL(`/${path}`, base), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      return new NextResponse(await result.text(), {
+        status: result.status,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    } catch {
+      return NextResponse.json({ detail: "Demo reset service is unavailable" }, { status: 503 });
+    }
+  }
   const partnerSettlement = path === "merchant/settlement" &&
     new URL(request.url).searchParams.get("portal") === "partner";
   const destination = path.startsWith("admin/") ? "/admin" :
-    path.startsWith("partner/") || partnerSettlement ? "/partner" :
+    path.startsWith("partner/") || path.startsWith("demo/relay/") || partnerSettlement ? "/partner" :
     path.startsWith("merchant/") ? "/seller" : "/orders";
   const token = (await cookies()).get(portalCookie(destination))?.value;
   if (!token) return NextResponse.json({ detail: "Sign in first" }, { status: 401 });
-  const base = process.env.API_URL;
-  if (!base) return NextResponse.json({ detail: "Order service is not configured" }, { status: 503 });
 
   try {
     const upstream = new URL(`/${path}`, base);

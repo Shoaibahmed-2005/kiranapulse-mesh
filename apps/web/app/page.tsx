@@ -5,9 +5,20 @@ export const dynamic = "force-dynamic";
 
 const demoProducts: Product[] = [
   { sku: "aashirvaad-atta-1kg", name: "Aashirvaad Whole Wheat Atta", size: "1 kg", category: "Pantry", price: 66, image: "/groceries/atta.webp", availability: "relay" },
-  { sku: "ponni-rice-1kg", name: "Ponni Rice", size: "1 kg", category: "Pantry", price: 70, image: "/groceries/rice.webp", availability: "stock" },
-  { sku: "milk-500ml", name: "Fresh Toned Milk", size: "500 ml", category: "Dairy", price: 28, image: "/groceries/milk.webp", availability: "stock" },
-  { sku: "tomatoes-500g", name: "Local Tomatoes", size: "500 g", category: "Produce", price: 32, image: "/groceries/tomatoes.webp", availability: "stock" },
+  { sku: "aashirvaad-atta-5kg", name: "Aashirvaad Whole Wheat Atta", size: "5 kg", category: "Pantry", price: 310, image: "/groceries/atta.webp", availability: "stock" },
+  { sku: "ponni-rice-1kg", name: "Ponni Boiled Rice", size: "1 kg", category: "Pantry", price: 70, image: "/groceries/rice.webp", availability: "stock" },
+  { sku: "tata-salt-1kg", name: "Tata Salt", size: "1 kg", category: "Pantry", price: 28, availability: "stock" },
+  { sku: "fortune-oil-1l", name: "Fortune Sunlite Sunflower Oil", size: "1 L", category: "Pantry", price: 145, availability: "relay" },
+  { sku: "red-label-tea-250g", name: "Red Label Tea", size: "250 g", category: "Pantry", price: 155, availability: "stock" },
+  { sku: "tata-toor-dal-1kg", name: "Tata Sampann Toor Dal", size: "1 kg", category: "Pantry", price: 185, availability: "stock" },
+  { sku: "aavin-milk-500ml", name: "Aavin Green Magic Milk", size: "500 ml", category: "Dairy", price: 24, image: "/groceries/milk.webp", availability: "stock" },
+  { sku: "amul-butter-100g", name: "Amul Pasteurised Butter", size: "100 g", category: "Dairy", price: 60, availability: "relay" },
+  { sku: "hatsun-curd-500g", name: "Hatsun Curd", size: "500 g", category: "Dairy", price: 42, availability: "stock" },
+  { sku: "amul-paneer-200g", name: "Amul Paneer", size: "200 g", category: "Dairy", price: 95, availability: "stock" },
+  { sku: "red-onions-1kg", name: "Red Onions", size: "1 kg", category: "Produce", price: 44, availability: "stock" },
+  { sku: "country-tomatoes-1kg", name: "Country Tomatoes", size: "1 kg", category: "Produce", price: 38, image: "/groceries/tomatoes.webp", availability: "stock" },
+  { sku: "fresh-coriander-100g", name: "Fresh Coriander Bunch", size: "100 g", category: "Produce", price: 15, availability: "stock" },
+  { sku: "green-chillies-100g", name: "Green Chillies", size: "100 g", category: "Produce", price: 18, availability: "stock" },
 ];
 
 type Catalogue = {

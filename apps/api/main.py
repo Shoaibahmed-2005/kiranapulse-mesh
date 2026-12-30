@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 from checkout import connect, router as checkout_router
+from demo import router as demo_router
 from distance import distance_meters
 from relay import router as relay_router
 from admin import router as admin_router
@@ -20,6 +21,8 @@ app.include_router(relay_router)
 app.include_router(admin_router)
 app.include_router(local_auth_router)
 app.include_router(payments_router)
+if os.getenv("DEMO_MODE", "").strip().lower() == "true":
+    app.include_router(demo_router)
 
 
 @app.get("/healthz")

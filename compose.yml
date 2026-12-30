@@ -34,6 +34,9 @@ services:
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       TEST_COMMISSION_BPS: ${TEST_COMMISSION_BPS:-0}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      RELAY_OFFER_TTL_SECONDS: ${RELAY_OFFER_TTL_SECONDS:-120}
+      RELAY_WORKER_POLL_SECONDS: ${RELAY_WORKER_POLL_SECONDS:-2}
     depends_on:
       db:
         condition: service_healthy
@@ -50,6 +53,9 @@ services:
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       TEST_COMMISSION_BPS: ${TEST_COMMISSION_BPS:-0}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      RELAY_OFFER_TTL_SECONDS: ${RELAY_OFFER_TTL_SECONDS:-120}
+      RELAY_WORKER_POLL_SECONDS: ${RELAY_WORKER_POLL_SECONDS:-2}
     depends_on:
       db:
         condition: service_healthy
