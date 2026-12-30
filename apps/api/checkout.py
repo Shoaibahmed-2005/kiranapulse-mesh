@@ -19,7 +19,13 @@ def connect():
     password = os.getenv("DATABASE_PASSWORD")
     options = {"password": password} if password is not None else {}
     try:
-        return psycopg.connect(url, row_factory=dict_row, connect_timeout=3, **options)
+        return psycopg.connect(
+            url,
+            row_factory=dict_row,
+            connect_timeout=5,
+            prepare_threshold=None,
+            **options,
+        )
     except psycopg.OperationalError as exc:
         raise HTTPException(503, "Order database is unavailable") from exc
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 from checkout import connect, router as checkout_router
@@ -17,6 +18,18 @@ from payments import router as payments_router
 
 app = FastAPI(title="KiranaPulse Mesh API")
 load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
+_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(checkout_router)
 app.include_router(relay_router)
 app.include_router(admin_router)
@@ -28,8 +41,11 @@ if os.getenv("DEMO_MODE", "").strip().lower() == "true":
 
 
 @app.get("/healthz")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health(db: int = Query(default=0)) -> dict[str, str | bool]:
+    if db:
+        with connect() as connection:
+            connection.execute("SELECT 1").fetchone()
+    return {"status": "ok", "ok": True}
 
 
 @app.get("/stores")
@@ -88,7 +104,11 @@ def catalogue(slug: str) -> Catalogue:
         password = os.getenv("DATABASE_PASSWORD")
         options = {"password": password} if password is not None else {}
         with psycopg.connect(
-            database_url, row_factory=dict_row, connect_timeout=3, **options
+            database_url,
+            row_factory=dict_row,
+            connect_timeout=5,
+            prepare_threshold=None,
+            **options,
         ) as connection:
             rows = connection.execute(
                 """

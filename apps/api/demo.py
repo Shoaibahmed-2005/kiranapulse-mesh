@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 
 from checkout import connect, current_user
+from relay import advance_expired_offers
 
 router = APIRouter(prefix="/demo", tags=["demo"])
 
@@ -57,6 +58,7 @@ def expire_offer_now(offer_id: UUID, user_id: Annotated[UUID, Depends(current_us
         ).fetchone()
         if not updated:
             raise HTTPException(404, "Active offer not found")
+    advance_expired_offers()
     return {
         "ok": True,
         "offer_id": str(offer_id),

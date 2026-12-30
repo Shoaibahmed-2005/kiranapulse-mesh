@@ -8,7 +8,7 @@ export function cognito() {
 
 export const sessionCookie = {
   httpOnly: true,
-  secure: process.env.SECURE_COOKIES === "true",
+  secure: process.env.SECURE_COOKIES === "true" || process.env.NODE_ENV === "production",
   sameSite: "lax",
   path: "/",
 } as const;

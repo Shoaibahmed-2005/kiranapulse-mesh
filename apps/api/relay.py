@@ -253,6 +253,7 @@ def set_preferred_partner(
 
 @router.get("/merchant/orders")
 def merchant_orders(user_id: Annotated[UUID, Depends(current_user)]):
+    advance_expired_offers()
     with connect() as db:
         require_merchant(db, user_id, "seller")
         visible = db.execute(
@@ -357,6 +358,7 @@ def fulfill(
 
 @router.get("/partner/offers")
 def offers(user_id: Annotated[UUID, Depends(current_user)]):
+    advance_expired_offers()
     with connect() as db:
         require_merchant(db, user_id, "partner")
         return db.execute(
