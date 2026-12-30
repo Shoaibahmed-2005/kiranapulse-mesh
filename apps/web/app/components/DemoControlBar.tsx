@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type DemoRole = "customer" | "seller" | "partner" | "admin" | "all";
 
@@ -10,6 +10,12 @@ export function DemoControlBar() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
     return null;

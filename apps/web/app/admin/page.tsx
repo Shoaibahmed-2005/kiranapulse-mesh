@@ -1,4 +1,9 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
+
+export const metadata: Metadata = {
+  title: "KiranaPulse | Platform admin",
+};
 import { ArrowDownToLine, ClipboardList, Coins, Network, PackageCheck, Receipt, Users } from "lucide-react";
 import { OperationsShell } from "../operations-shell";
 import { portalCookie } from "../api/session/settings";
