@@ -17,17 +17,25 @@ export function MembershipsPanel() {
   const [email, setEmail] = useState("");
   const [storeSlug, setStoreSlug] = useState("senthil-stores");
   const [portalRole, setPortalRole] = useState<"seller" | "partner">("seller");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
 
   async function refresh() {
-    const res = await fetch("/api/mesh/admin/memberships", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    setStores(data.stores ?? []);
-    setMemberships(data.memberships ?? []);
-    if (data.stores?.length && !data.stores.some((s: StoreOption) => s.slug === storeSlug)) {
-      setStoreSlug(data.stores[0].slug);
+    try {
+      const res = await fetch("/api/mesh/admin/memberships", { cache: "no-store" });
+      if (!res.ok) {
+        setNotice({ tone: "error", text: `Could not load memberships (HTTP ${res.status}).` });
+        return;
+      }
+      const data = await res.json();
+      setStores(data.stores ?? []);
+      setMemberships(data.memberships ?? []);
+      if (data.stores?.length && !data.stores.some((s: StoreOption) => s.slug === storeSlug)) {
+        setStoreSlug(data.stores[0].slug);
+      }
+    } catch {
+      setNotice({ tone: "error", text: "Could not reach membership service." });
     }
   }
 
@@ -47,12 +55,14 @@ export function MembershipsPanel() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setNotice(typeof body?.detail === "string" ? body.detail : "Could not grant role.");
+        setNotice({ tone: "error", text: typeof body?.detail === "string" ? body.detail : "Could not grant role." });
         return;
       }
       setEmail("");
-      setNotice(`Granted ${body.portal_role} access for ${body.store_name}.`);
+      setNotice({ tone: "success", text: `Granted ${body.portal_role} access to ${body.email} for ${body.store_name}.` });
       await refresh();
+    } catch {
+      setNotice({ tone: "error", text: "Network error while granting access." });
     } finally {
       setBusy(false);
     }
@@ -61,6 +71,7 @@ export function MembershipsPanel() {
   async function onRevoke(member: Membership) {
     setBusy(true);
     setNotice(null);
+    setConfirmingKey(null);
     try {
       const res = await fetch("/api/mesh/admin/memberships/revoke", {
         method: "POST",
@@ -68,11 +79,14 @@ export function MembershipsPanel() {
         body: JSON.stringify({ user_id: member.user_id, store_slug: member.store_slug }),
       });
       if (!res.ok) {
-        setNotice("Could not revoke access.");
+        const body = await res.json().catch(() => ({}));
+        setNotice({ tone: "error", text: typeof body?.detail === "string" ? body.detail : "Could not revoke access." });
         return;
       }
-      setNotice(`Revoked ${member.portal_role} access for ${member.store_name}.`);
+      setNotice({ tone: "success", text: `Revoked ${member.portal_role} access for ${member.store_name}.` });
       await refresh();
+    } catch {
+      setNotice({ tone: "error", text: "Network error while revoking access." });
     } finally {
       setBusy(false);
     }
@@ -119,7 +133,14 @@ export function MembershipsPanel() {
           {busy ? "Saving…" : "Grant access"}
         </button>
       </form>
-      {notice ? <p className="ops-hint" role="status">{notice}</p> : null}
+      {notice ? (
+        <p
+          className={`ops-notice ${notice.tone === "error" ? "ops-notice--error" : "ops-notice--success"}`}
+          role={notice.tone === "error" ? "alert" : "status"}
+        >
+          {notice.text}
+        </p>
+      ) : null}
       {memberships.length ? (
         <div className="ops-table-scroll">
           <table className="ops-table">
@@ -138,14 +159,25 @@ export function MembershipsPanel() {
                   <td>{m.store_name}</td>
                   <td><span className="ops-badge">{m.portal_role}</span></td>
                   <td>
-                    <button
-                      type="button"
-                      className="ops-secondary"
-                      disabled={busy}
-                      onClick={() => void onRevoke(m)}
-                    >
-                      Revoke
-                    </button>
+                    {confirmingKey === `${m.user_id}-${m.store_slug}` ? (
+                      <div style={{ display: "flex", gap: "6px" }}>
+                        <button type="button" className="btn-danger-solid" disabled={busy} onClick={() => void onRevoke(m)}>
+                          Confirm revoke
+                        </button>
+                        <button type="button" className="ops-secondary" onClick={() => setConfirmingKey(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-danger-outline"
+                        disabled={busy}
+                        onClick={() => setConfirmingKey(`${m.user_id}-${m.store_slug}`)}
+                      >
+                        Revoke
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

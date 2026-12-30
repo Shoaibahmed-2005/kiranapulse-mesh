@@ -17,6 +17,7 @@ export function OperationsShell({ path, title, description, signedIn, showAdminN
         <a href="#order-activity"><Activity size={18} /> Activity</a>
         <a href="#recent-orders"><ClipboardList size={18} /> Orders</a>
         <a href="#customers"><Users size={18} /> Customers</a>
+        <a href="#memberships"><Store size={18} /> Sellers &amp; partners</a>
         <a href="#exports"><Download size={18} /> Exports</a>
       </nav>}
     </aside>}

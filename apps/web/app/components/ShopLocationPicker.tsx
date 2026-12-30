@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import {
   Circle,
@@ -55,11 +55,13 @@ function ClickAndRecenter({
 function FlyToPoint({ lat, lng }: { lat: number; lng: number }) {
   const map = useMap();
   const prev = useRef(`${lat.toFixed(5)},${lng.toFixed(5)}`);
-  const next = `${lat.toFixed(5)},${lng.toFixed(5)}`;
-  if (prev.current !== next) {
-    prev.current = next;
-    map.flyTo([lat, lng], Math.max(map.getZoom(), 16), { duration: 0.5 });
-  }
+  useEffect(() => {
+    const next = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    if (prev.current !== next) {
+      prev.current = next;
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 16), { duration: 0.5 });
+    }
+  }, [map, lat, lng]);
   return null;
 }
 
@@ -171,20 +173,25 @@ export default function ShopLocationPicker({
 
   return (
     <div className="kp-picker-shell">
-      <div className="kp-picker-toolbar">
+      <form
+        className="kp-picker-toolbar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSearchArea();
+        }}
+      >
         <input
           type="text"
+          aria-label="Search street or locality"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           placeholder="Search street or locality (e.g., Triplicane High Road, Chennai)"
         />
-        <button type="button" onClick={() => void handleSearchArea()}>
-          Find
-        </button>
+        <button type="submit">Find</button>
         <button type="button" onClick={handleUseGps}>
           Use My GPS
         </button>
-      </div>
+      </form>
 
       <MapContainer
         center={[lat, lng]}
@@ -242,6 +249,11 @@ export default function ShopLocationPicker({
           </Marker>
         ))}
       </MapContainer>
+      <div className="kp-map-legend">
+        <span><i style={{ background: "#1d4d3a" }} /> Your shop (draggable)</span>
+        <span><i style={{ background: "#0d9488" }} /> Partner shop in mesh</span>
+        <span>Dashed ring = relay radius</span>
+      </div>
 
       <div className="kp-picker-fields">
         <div className="kp-coords-readout">

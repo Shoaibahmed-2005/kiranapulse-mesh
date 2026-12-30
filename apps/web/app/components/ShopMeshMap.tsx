@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
-import { Circle, MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
+import { Circle, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "../map.css";
 
@@ -45,6 +45,32 @@ function makePin(color: string, star = false): L.DivIcon {
   });
 }
 
+function MapViewportSync({
+  center,
+  radiusM,
+  stores,
+  fitMode,
+}: {
+  center: { lat: number; lng: number };
+  radiusM: number;
+  stores: MapPinStore[];
+  fitMode: "stores" | "radius";
+}) {
+  const map = useMap();
+  const storeKey = stores.map((s) => `${s.slug}:${s.lat.toFixed(4)},${s.lng.toFixed(4)}`).join("|");
+  useEffect(() => {
+    map.invalidateSize();
+    if (fitMode === "stores" && stores.length > 0) {
+      const bounds = L.latLngBounds([[center.lat, center.lng]]);
+      for (const s of stores) bounds.extend([s.lat, s.lng]);
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+    } else {
+      map.fitBounds(L.latLng(center.lat, center.lng).toBounds(radiusM * 2.1), { padding: [24, 24] });
+    }
+  }, [map, center.lat, center.lng, radiusM, storeKey, fitMode]);
+  return null;
+}
+
 export default function ShopMeshMap({
   mode,
   center,
@@ -53,29 +79,31 @@ export default function ShopMeshMap({
   onSelectStore,
   onTogglePreferred,
 }: ShopMeshMapProps) {
+  const [fitMode, setFitMode] = useState<"stores" | "radius">("stores");
   const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   const attribution = tileUrl.includes("cartocdn")
     ? "&copy; OpenStreetMap contributors &copy; CARTO"
     : "&copy; OpenStreetMap contributors";
 
-  const originIcon = useMemo(() => makePin("#4f46e5"), []);
+  const originIcon = useMemo(() => makePin("#1d4d3a"), []);
   const preferredIcon = useMemo(() => makePin("#059669", true), []);
-  const availableIcon = useMemo(() => makePin("#0d9488"), []);
+  const availableIcon = useMemo(() => makePin("#0f766e"), []);
   const outIcon = useMemo(() => makePin("#94a3b8"), []);
 
   return (
-    <div style={{ isolation: "isolate", zIndex: 1 }}>
+    <div className="kp-map-shell">
       <MapContainer
         center={[center.lat, center.lng]}
-        zoom={radiusM >= 5000 ? 12 : radiusM >= 2000 ? 14 : 15}
+        zoom={15}
         scrollWheelZoom={true}
         className="kp-leaflet-map"
       >
+        <MapViewportSync center={center} radiusM={radiusM} stores={stores} fitMode={fitMode} />
         <TileLayer attribution={attribution} url={tileUrl} referrerPolicy="strict-origin-when-cross-origin" />
         <Circle
           center={[center.lat, center.lng]}
           radius={radiusM}
-          pathOptions={{ color: "#4f46e5", fillColor: "#4f46e5", fillOpacity: 0.06, weight: 1.5, dashArray: "6 6" }}
+          pathOptions={{ color: "#1d4d3a", fillColor: "#1d4d3a", fillOpacity: 0.06, weight: 1.5, dashArray: "6 6" }}
         />
         <Marker position={[center.lat, center.lng]} icon={originIcon}>
           <Popup><strong>{center.label}</strong></Popup>
@@ -122,6 +150,20 @@ export default function ShopMeshMap({
           );
         })}
       </MapContainer>
+      <div className="kp-map-legend">
+        <span><i style={{ background: "#1d4d3a" }} /> {mode === "customer" ? "Origin" : "Your shop"}</span>
+        <span><i style={{ background: "#0f766e" }} /> {mode === "customer" ? "Nearby shop" : "In stock"}</span>
+        {mode === "seller" && <span><i style={{ background: "#059669" }} /> Preferred</span>}
+        {mode === "seller" && <span><i style={{ background: "#94a3b8" }} /> Out of stock</span>}
+        <button
+          type="button"
+          className="kp-radius-chip"
+          style={{ marginLeft: "auto" }}
+          onClick={() => setFitMode((m) => (m === "stores" ? "radius" : "stores"))}
+        >
+          {fitMode === "stores" ? `Show full ${(radiusM / 1000).toFixed(radiusM % 1000 === 0 ? 0 : 1)} km ring` : "Focus on pins"}
+        </button>
+      </div>
     </div>
   );
 }

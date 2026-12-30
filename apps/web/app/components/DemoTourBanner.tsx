@@ -18,7 +18,12 @@ export function DemoTourBanner() {
 
   useEffect(() => {
     try {
-      setHidden(window.sessionStorage.getItem("kp_demo_tour_hidden") === "1");
+      const saved = window.sessionStorage.getItem("kp_demo_tour_hidden");
+      if (saved === "1" || saved === "0") {
+        setHidden(saved === "1");
+      } else if (window.matchMedia("(max-width: 768px)").matches) {
+        setHidden(true);
+      }
     } catch {
       // Ignore storage access errors in restricted browsers.
     }

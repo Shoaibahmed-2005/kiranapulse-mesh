@@ -67,7 +67,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
     try {
       const result = await api<NearbyStore[]>(`/api/stores?lat=${lat}&lng=${lng}&radius_m=${nextRadius}`);
       setStores(result);
-      setDiscoveryMessage(result.length ? "" : `No stores found within ${nextRadius / 1000} km.`);
+      setDiscoveryMessage(result.length ? "" : `No shops within ${nextRadius / 1000} km — try a larger radius.`);
     } catch {
       setDiscoveryMessage("Nearby stores are unavailable. Try again shortly.");
     }
@@ -182,7 +182,7 @@ export function Storefront({ store, storeSlug, products, preview }: {
         <div className="kp-radius-chips" role="group" aria-label="Search radius">
           {[1000, 3000, 5000, 10000].map((r) => (
             <button key={r} type="button" className="kp-radius-chip" aria-pressed={radiusM === r}
-              onClick={() => { setRadiusM(r); if (stores.length) void findStores(searchCenter.lat, searchCenter.lng, r, searchCenter.label); }}>
+              onClick={() => { setRadiusM(r); void findStores(searchCenter.lat, searchCenter.lng, r, searchCenter.label); }}>
               {r / 1000} km
             </button>
           ))}

@@ -104,7 +104,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <tbody>{summary.recent_orders.map((order) => <tr key={order.reference}>
               <td><strong>#{order.reference}</strong><small>{date.format(new Date(order.created_at))}</small></td>
               <td>{order.store}<small>{order.fulfillment === "pickup" ? "Pickup" : "Delivery"}</small></td>
-              <td><span className={`ops-badge ${order.status === "sourcing" ? "ops-warning" : ""}`}>{orderStatus[order.status]}</span></td>
+              <td><span className={`ops-badge ${order.status === "completed" ? "badge-completed" : order.status === "cancelled" ? "badge-cancelled" : "badge-pending"}`}>{orderStatus[order.status]}</span></td>
               <td>{order.test_paid ? "Test paid" : "Unpaid"}</td><td>{money(order.total_paise)}</td>
             </tr>)}</tbody>
           </table></div> : <p className="ops-hint">New orders will appear here.</p>}

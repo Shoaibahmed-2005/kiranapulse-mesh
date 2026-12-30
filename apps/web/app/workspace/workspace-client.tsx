@@ -8,14 +8,9 @@ import { OperationsShell } from "../operations-shell";
 import { SellerLocationSettings } from "../components/SellerLocationSettings";
 import ShopMeshMapClient from "../components/ShopMeshMapClient";
 import type { MapPinStore } from "../components/ShopMeshMap";
+import { buildDemoVerificationPreset, getOfferPresetMeta } from "../lib/offer-presets";
 
 const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
-
-const DEMO_OFFER_METADATA: Record<string, { brand: string; variant: string; pack_size: string; wrong_pack: string; defaultCost: string }> = {
-  "aashirvaad-atta-1kg": { brand: "Aashirvaad", variant: "Whole Wheat Atta", pack_size: "1000 g", wrong_pack: "5 kg", defaultCost: "58.00" },
-  "amul-butter-100g": { brand: "Amul", variant: "Pasteurised Butter", pack_size: "100 g", wrong_pack: "500 g", defaultCost: "52.00" },
-  "fortune-oil-1l": { brand: "Fortune", variant: "Sunlite Sunflower Oil", pack_size: "1000 g", wrong_pack: "5000 g", defaultCost: "130.00" },
-};
 
 const views = {
   customer: { label: "My orders", endpoint: "orders", path: "/orders", description: "Track your groceries from checkout to pickup or delivery." },
@@ -52,12 +47,21 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
   const [pending, setPending] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [paymentProof, setPaymentProof] = useState<{ orderId: string; proof: Record<string, string> } | null>(null);
-  const [verifyFeedback, setVerifyFeedback] = useState<Record<string, string>>({});
+  const [verifyFeedback, setVerifyFeedback] = useState<Record<string, { text: string; tone: "match" | "mismatch" | "review" }>>({});
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [sourcingMapOrder, setSourcingMapOrder] = useState<{ orderId: string; sku: string; qty: number } | null>(null);
   const [nearbyOrigin, setNearbyOrigin] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [nearbyPartners, setNearbyPartners] = useState<MapPinStore[]>([]);
-  const [partnerRadiusM, setPartnerRadiusM] = useState(1500);
+  const [partnerRadiusM, setPartnerRadiusM] = useState(1000);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmingDeclineId, setConfirmingDeclineId] = useState<string | null>(null);
+  const [noticeTone, setNoticeTone] = useState<"success" | "error">("success");
+
+  useEffect(() => {
+    if (view !== "partner" || offers.length === 0) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [view, offers.length]);
 
   useEffect(() => {
     let active = true;
@@ -141,15 +145,7 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
   }
 
   async function runOfferPreset(offer: Offer, preset: "match" | "mismatch" | "review") {
-    const meta = DEMO_OFFER_METADATA[offer.sku] ?? {
-      brand: "Aashirvaad", variant: "Whole Wheat Atta", pack_size: "1000 g", wrong_pack: "5 kg", defaultCost: "58.00",
-    };
-    const extracted_fields =
-      preset === "match"
-        ? { brand: meta.brand, variant: meta.variant, pack_size: meta.pack_size, confidence: 0.96, readable: true }
-        : preset === "mismatch"
-          ? { brand: meta.brand, variant: meta.variant, pack_size: meta.wrong_pack, similarity: 0.99, readable: true }
-          : { readable: false };
+    const payload = buildDemoVerificationPreset(offer, preset);
     setPending(true);
     try {
       const res = await fetch(`/api/mesh/partner/offers/${offer.id}/decision`, {
@@ -157,21 +153,32 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "accept",
-          unit_cost_paise: Math.round(Number(meta.defaultCost) * 100),
-          extracted_fields,
+          unit_cost_paise: payload.unit_cost_paise,
+          extracted_fields: payload.extracted_fields,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        const msg = typeof data?.detail === "string" ? data.detail : "Verification rejected";
         setVerifyFeedback((prev) => ({
           ...prev,
-          [offer.id]: `HTTP ${res.status} · ${typeof data?.detail === "string" ? data.detail : "Verification rejected"}`,
+          [offer.id]: {
+            text: `HTTP ${res.status} · ${msg}`,
+            tone: msg.includes("needs_review") ? "review" : "mismatch",
+          },
         }));
       } else {
-        setVerifyFeedback((prev) => ({ ...prev, [offer.id]: `Status: ${data.status} (verified match accepted)` }));
+        setVerifyFeedback((prev) => ({
+          ...prev,
+          [offer.id]: { text: `Status: ${data.status} (verified match accepted)`, tone: "match" },
+        }));
+        setNoticeTone("success");
         setNotice("Offer accepted and reserved for the selling shop.");
         setRefresh((value) => value + 1);
       }
+    } catch {
+      setNoticeTone("error");
+      setNotice("Network error while verifying packet preset.");
     } finally {
       setPending(false);
     }
@@ -259,7 +266,7 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
     {view === "customer" && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
     {signInResult === "forbidden" && <p className="ops-notice" role="alert">This account does not have access to this workspace.</p>}
     {signInResult === "failed" && <p className="ops-notice" role="alert">Sign-in couldn’t be completed. Please try again.</p>}
-    {notice && <p role="status" className="ops-notice">{notice}</p>}
+    {notice && <p role={noticeTone === "error" ? "alert" : "status"} className={`ops-notice ${noticeTone === "error" ? "ops-notice--error" : "ops-notice--success"}`}>{notice}</p>}
     {error === null ? <p role="status">Loading your workspace…</p> :
       error === "Sign in first" || error === "Session is invalid or expired" ?
       <section className="workspace-card sign-in">
@@ -280,38 +287,52 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
         </div>}
         {view === "partner" ? <>
           <p className="demo-privacy-badge"><ShieldCheck size={14} /> Customer identity hidden · SKU &amp; selling shop only</p>
-          {shownOffers.map((offer) => <article className="workspace-card" key={offer.id}>
-          <small>{offer.selling_store} · <span className="ops-badge ops-warning">Respond by {new Date(offer.expires_at).toLocaleTimeString()}</span></small>
-          <h2>{offer.name}</h2><p>{offer.quantity} pack(s) · {offer.sku}</p>
-          {isDemoMode && <div className="demo-presets">
-            <button type="button" className="demo-preset-btn match" disabled={pending} onClick={() => void runOfferPreset(offer, "match")}>
-              Valid {DEMO_OFFER_METADATA[offer.sku]?.pack_size ?? "1 kg"} Match
-            </button>
-            <button type="button" className="demo-preset-btn mismatch" disabled={pending} onClick={() => void runOfferPreset(offer, "mismatch")}>
-              Wrong {DEMO_OFFER_METADATA[offer.sku]?.wrong_pack ?? "5 kg"} Lookalike (Reject)
-            </button>
-            <button type="button" className="demo-preset-btn review" disabled={pending} onClick={() => void runOfferPreset(offer, "review")}>
-              Blurry Photo (Needs Review)
-            </button>
-            <button type="button" className="demo-preset-btn" disabled={pending} onClick={() => void expireNow(offer.id)}>
-              Simulate 30s Timeout → Escalate to Lakshmi Super Mart
-            </button>
-          </div>}
-          {verifyFeedback[offer.id] && <p className="demo-verify-result" role="status">{verifyFeedback[offer.id]}</p>}
-          <form className="workspace-actions" onSubmit={(event) => {
-            event.preventDefault();
-            const fields = new FormData(event.currentTarget);
-            const verified_sku = fields.get("sku");
-            const unit_cost_paise = Math.round(Number(fields.get("cost")) * 100);
-            void change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "accept", verified_sku, unit_cost_paise });
-          }}>
-            <label>Packet SKU <input name="sku" required /></label>
-            <label>Wholesale cost per pack (₹) <input name="cost" type="number" min="0.01" step="0.01" required /></label>
-            <button className="primary" disabled={pending}>Confirm stock</button>
-            <button className="add" type="button" disabled={pending} onClick={() =>
-              change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "decline" })}>Decline</button>
-          </form>
-        </article>)}</> : shownOrders.map((order) => <article className="workspace-card" key={order.id}>
+          {shownOffers.map((offer) => {
+            const secondsLeft = Math.max(0, Math.ceil((Date.parse(offer.expires_at) - nowMs) / 1000));
+            const expired = secondsLeft === 0;
+            const meta = getOfferPresetMeta(offer.sku, offer.name);
+            return <article className="workspace-card" key={offer.id}>
+              <small>{offer.selling_store} · <span className={`ops-badge ${expired ? "badge-cancelled" : secondsLeft <= 10 ? "badge-cancelled" : "badge-pending"}`}>
+                {expired ? "Expired · failing over…" : `${secondsLeft}s left`}
+              </span></small>
+              <h2>{offer.name}</h2><p>{offer.quantity} pack(s) · {offer.sku}</p>
+              {isDemoMode && <div className="demo-presets">
+                <button type="button" className="demo-preset-btn match" disabled={pending || expired} onClick={() => void runOfferPreset(offer, "match")}>
+                  Valid {meta.pack_size} Match
+                </button>
+                <button type="button" className="demo-preset-btn mismatch" disabled={pending || expired} onClick={() => void runOfferPreset(offer, "mismatch")}>
+                  Wrong {meta.wrong_pack} Lookalike (Reject)
+                </button>
+                <button type="button" className="demo-preset-btn review" disabled={pending || expired} onClick={() => void runOfferPreset(offer, "review")}>
+                  Blurry Photo (Needs Review)
+                </button>
+                <button type="button" className="demo-preset-btn" disabled={pending || expired} onClick={() => void expireNow(offer.id)}>
+                  Simulate 30s Timeout → Failover
+                </button>
+              </div>}
+              {verifyFeedback[offer.id] && <p className={`demo-verify-result ${verifyFeedback[offer.id].tone}`} role="status">{verifyFeedback[offer.id].text}</p>}
+              <form className="workspace-actions" onSubmit={(event) => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                const verified_sku = fields.get("sku");
+                const unit_cost_paise = Math.round(Number(fields.get("cost")) * 100);
+                void change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "accept", verified_sku, unit_cost_paise });
+              }}>
+                <label>Packet SKU <input name="sku" required autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={offer.sku} /></label>
+                <label>Wholesale cost per pack (₹) <input name="cost" type="number" inputMode="decimal" min="0.01" step="0.01" required placeholder={meta.defaultCost} /></label>
+                <button className="primary" disabled={pending || expired}>Confirm stock</button>
+                {confirmingDeclineId === offer.id ? <>
+                  <button className="btn-danger-solid" type="button" disabled={pending || expired} onClick={() => {
+                    setConfirmingDeclineId(null);
+                    void change(`/api/mesh/partner/offers/${offer.id}/decision`, "POST", { action: "decline" });
+                  }}>Confirm decline</button>
+                  <button className="ops-secondary" type="button" onClick={() => setConfirmingDeclineId(null)}>Cancel</button>
+                </> : (
+                  <button className="btn-danger-outline" type="button" disabled={pending || expired} onClick={() => setConfirmingDeclineId(offer.id)}>Decline</button>
+                )}
+              </form>
+            </article>;
+          })}</> : shownOrders.map((order) => <article className="workspace-card" key={order.id}>
           <div className="ops-order-heading"><small>Order #{order.id.slice(0, 8)} · {order.fulfillment === "pickup" ? "Shop pickup" : "Shop delivery"}</small>
             <strong>{new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(order.total_paise / 100)}</strong></div>
           <h2><span className={`ops-badge ${order.status === "sourcing" ? "ops-warning" : ""}`}>{orderStatus[order.status]}</span></h2>
@@ -335,14 +356,17 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
                 <button type="button" onClick={() => void copyTestUpi()}>{copiedUpi ? "Copied!" : "Copy"}</button>
               </div>}
             </div>}
-          {view === "seller" && order.status === "sourcing" && <>
-            <button className="primary" disabled={pending}
-              onClick={() => change(`/api/mesh/merchant/orders/${order.id}/source`)}>Request partner stock</button>
-            {order.items[0] && <button className="ops-secondary" type="button" disabled={pending}
-              onClick={() => void openPartnerMap(order.id, order.items[0].sku, order.items[0].quantity)}>
-              Choose on Map
-            </button>}
-          </>}
+          {view === "seller" && order.status === "sourcing" && (() => {
+            const sourcingLine = order.items.find((item) => !item.reserved) ?? order.items[0];
+            return <>
+              <button className="primary" disabled={pending}
+                onClick={() => change(`/api/mesh/merchant/orders/${order.id}/source`)}>Request partner stock</button>
+              {sourcingLine && <button className="ops-secondary" type="button" disabled={pending}
+                onClick={() => void openPartnerMap(order.id, sourcingLine.sku, sourcingLine.quantity)}>
+                Choose on Map
+              </button>}
+            </>;
+          })()}
           {view === "seller" && isDemoMode && order.payment_status !== "test_paid" && ["confirmed", "ready"].includes(order.status) &&
             <button className="ops-secondary" type="button" disabled={pending}
               onClick={() => void tryUnpaidReady(order.id)}>Mark Ready (test 409 guard)</button>}
