@@ -1,10 +1,16 @@
 BEGIN;
 
-INSERT INTO stores (slug, name, latitude, longitude) VALUES
-    ('senthil-stores', 'Senthil Stores', 13.05880, 80.27560),
-    ('murugan-provision', 'Murugan Provision Store', 13.06020, 80.27640),
-    ('lakshmi-super-mart', 'Lakshmi Super Mart', 13.05620, 80.27750)
-ON CONFLICT (slug) DO NOTHING;
+INSERT INTO stores (slug, name, latitude, longitude, address_line, area_label, pincode, relay_radius_m) VALUES
+    ('senthil-stores', 'Senthil Stores', 13.05880, 80.27560, 'Triplicane High Road, near Big Mosque', 'Triplicane, Chennai', '600005', 1000),
+    ('murugan-provision', 'Murugan Provision Store', 13.06020, 80.27640, 'Pycrofts Road, Triplicane', 'Triplicane, Chennai', '600005', 1000),
+    ('lakshmi-super-mart', 'Lakshmi Super Mart', 13.05620, 80.27750, 'Bharathi Salai, Triplicane', 'Triplicane, Chennai', '600005', 1000)
+ON CONFLICT (slug) DO UPDATE SET
+    latitude = EXCLUDED.latitude,
+    longitude = EXCLUDED.longitude,
+    address_line = EXCLUDED.address_line,
+    area_label = EXCLUDED.area_label,
+    pincode = EXCLUDED.pincode,
+    relay_radius_m = EXCLUDED.relay_radius_m;
 
 INSERT INTO products (sku, name, pack_grams, brand, variant) VALUES
     -- Pantry (7)

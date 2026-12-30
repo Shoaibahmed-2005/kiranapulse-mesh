@@ -12,6 +12,7 @@ from distance import distance_meters
 from relay import router as relay_router
 from admin import router as admin_router
 from local_auth import router as local_auth_router
+from merchant_location import router as merchant_location_router
 from payments import router as payments_router
 
 app = FastAPI(title="KiranaPulse Mesh API")
@@ -20,6 +21,7 @@ app.include_router(checkout_router)
 app.include_router(relay_router)
 app.include_router(admin_router)
 app.include_router(local_auth_router)
+app.include_router(merchant_location_router)
 app.include_router(payments_router)
 if os.getenv("DEMO_MODE", "").strip().lower() == "true":
     app.include_router(demo_router)
@@ -38,17 +40,28 @@ def nearby_stores(
 ):
     with connect() as connection:
         rows = connection.execute(
-            "SELECT slug, name, latitude, longitude FROM stores"
+            "SELECT slug, name, latitude, longitude, area_label, address_line, relay_radius_m FROM stores"
         ).fetchall()
     ranked = []
     for row in rows:
-        meters = distance_meters(lat, lng, float(row["latitude"]), float(row["longitude"]))
+        lat_val = float(row["latitude"])
+        lng_val = float(row["longitude"])
+        meters = distance_meters(lat, lng, lat_val, lng_val)
         if meters <= radius_m:
-            ranked.append((meters, row["slug"], row["name"]))
+            ranked.append((meters, row["slug"], row["name"], lat_val, lng_val, row["area_label"], row["address_line"], int(row["relay_radius_m"])))
     ranked.sort()
     return [
-        {"slug": slug, "name": name, "distance_m": round(meters)}
-        for meters, slug, name in ranked
+        {
+            "slug": slug,
+            "name": name,
+            "distance_m": round(meters),
+            "lat": lat_val,
+            "lng": lng_val,
+            "area_label": area_label,
+            "address_line": address_line,
+            "relay_radius_m": relay_radius_m,
+        }
+        for meters, slug, name, lat_val, lng_val, area_label, address_line, relay_radius_m in ranked
     ]
 
 

@@ -19,7 +19,7 @@ router = APIRouter()
 
 def require_merchant(db, user_id, role):
     if not db.execute(
-        "SELECT 1 FROM merchant_memberships WHERE user_id = %s AND portal_role = %s",
+        "SELECT 1 FROM merchant_memberships WHERE user_id = %s AND portal_role IN (%s, 'both')",
         (user_id, role),
     ).fetchone():
         raise HTTPException(403, f"Sign in with an account assigned to the {role} portal")
@@ -86,7 +86,7 @@ def offer_next(db, order_id, product_id):
     candidates = db.execute(
         """
         SELECT s.id, s.latitude, s.longitude, origin.latitude AS origin_lat,
-               origin.longitude AS origin_lng
+               origin.longitude AS origin_lng, origin.relay_radius_m
         FROM order_lines l
         JOIN orders o ON o.id = l.order_id
         JOIN stores origin ON origin.id = o.store_id
@@ -102,10 +102,10 @@ def offer_next(db, order_id, product_id):
     ).fetchall()
     ranked = sorted(
         (distance_meters(float(row["origin_lat"]), float(row["origin_lng"]),
-                         float(row["latitude"]), float(row["longitude"])), row["id"])
+                         float(row["latitude"]), float(row["longitude"])), row["id"], int(row["relay_radius_m"]))
         for row in candidates
     )
-    if not ranked or ranked[0][0] > 1000:
+    if not ranked or ranked[0][0] > ranked[0][2]:
         return None
     attempt = uuid4()
     ttl_seconds = max(5, int(os.getenv("RELAY_OFFER_TTL_SECONDS", "30")))

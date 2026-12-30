@@ -5,13 +5,14 @@ import { portalCookie } from "../../session/settings";
 const id = "[0-9a-f-]{36}";
 const demoEnabled = process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.DEMO_MODE === "true";
 const allowed = {
-  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement)|partner/offers|admin/(summary|memberships|exports/(customers|selling-stores|partners|orders)))$`, "i"),
+  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement|store/location)|partner/offers|geo/(reverse|search)|admin/(summary|memberships|exports/(customers|selling-stores|partners|orders)))$`, "i"),
   POST: new RegExp(
     demoEnabled
       ? `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?|demo/reset|demo/relay/${id}/expire-now)$`
       : `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?)$`,
     "i",
   ),
+  PATCH: new RegExp(`^merchant/store/location$`, "i"),
 };
 
 async function proxy(request: Request, { params }: { params: Promise<{ parts: string[] }> }) {
@@ -37,6 +38,22 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
       return NextResponse.json({ detail: "Demo reset service is unavailable" }, { status: 503 });
     }
   }
+  if (path.startsWith("geo/")) {
+    try {
+      const upstream = new URL(`/${path}`, base);
+      upstream.search = new URL(request.url).search;
+      const result = await fetch(upstream, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      return new NextResponse(await result.text(), {
+        status: result.status,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    } catch {
+      return NextResponse.json({ detail: "Geocoding service is unavailable" }, { status: 503 });
+    }
+  }
   const partnerSettlement = path === "merchant/settlement" &&
     new URL(request.url).searchParams.get("portal") === "partner";
   const destination = path.startsWith("admin/") ? "/admin" :
@@ -51,7 +68,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
     const result = await fetch(upstream, {
       method: request.method,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: request.method === "POST" ? await request.text() : undefined,
+      body: request.method === "POST" || request.method === "PATCH" ? await request.text() : undefined,
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
@@ -70,4 +87,4 @@ async function proxy(request: Request, { params }: { params: Promise<{ parts: st
   }
 }
 
-export { proxy as GET, proxy as POST };
+export { proxy as GET, proxy as PATCH, proxy as POST };

@@ -1,0 +1,131 @@
+/* Interactive OpenStreetMap / Leaflet styles (plain CSS) */
+
+.kp-picker-shell {
+  display: grid;
+  gap: 12px;
+}
+
+.kp-picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kp-picker-toolbar input {
+  flex: 1 1 220px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #c9c4b8;
+  font-size: 14px;
+}
+
+.kp-picker-toolbar button {
+  padding: 9px 13px;
+  border-radius: 8px;
+  border: 1px solid #c9c4b8;
+  background: #f6f5f0;
+  color: #17201a;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kp-picker-toolbar button:hover {
+  background: #e9e6dc;
+}
+
+.kp-leaflet-map {
+  width: 100%;
+  height: 360px;
+  border-radius: 12px;
+  border: 1px solid #d5d0c5;
+  z-index: 1;
+}
+
+.kp-pin-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.kp-picker-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.kp-picker-fields input[type="text"] {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #c9c4b8;
+  font-size: 14px;
+}
+
+.kp-picker-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.kp-coords-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: #36453c;
+}
+
+.kp-coords-readout label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.kp-picker-status {
+  margin: 0;
+  font-size: 13px;
+  color: #1d4d3a;
+  font-weight: 500;
+}
+
+.kp-radius-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+.kp-radius-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.kp-radius-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #c9c4b8;
+  background: #f9f8f4;
+  color: #233028;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kp-radius-chip[aria-pressed="true"] {
+  background: #1d4d3a;
+  border-color: #1d4d3a;
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  .kp-picker-row {
+    grid-template-columns: 1fr;
+  }
+  .kp-coords-readout label {
+    margin-left: 0;
+  }
+}

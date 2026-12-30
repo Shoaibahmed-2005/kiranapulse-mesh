@@ -5,6 +5,7 @@ import Script from "next/script";
 import { api, Order, orderStatus } from "../mesh-client";
 import { ClipboardList, Network, Search, ShieldCheck, ShoppingBag } from "lucide-react";
 import { OperationsShell } from "../operations-shell";
+import { SellerLocationSettings } from "../components/SellerLocationSettings";
 
 const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
@@ -326,6 +327,7 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
           {query || filter !== "all" ? <button className="ops-secondary" onClick={() => { setSearch(""); setFilter("all"); }}>Clear filters</button> :
             view === "customer" && <a className="ops-secondary" href="/">Browse groceries</a>}
         </section>}
+        {view === "seller" && <SellerLocationSettings />}
         {view !== "customer" && <section className="workspace-card">
           <h2>Weekly settlement</h2>
           {settlement.length === 0 ? <p className="ops-hint">No settlement entries yet. Balances appear after a partner item is fulfilled.</p> : <ul>{settlement.map((entry) => <li key={`${entry.week}/${entry.store}/${entry.counterparty}`}>
