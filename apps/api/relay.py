@@ -74,7 +74,7 @@ def advance_expired_offers() -> int:
         return len(orders)
 
 
-def offer_next(db, order_id, product_id):
+def offer_next(db, order_id, product_id, target_partner_store_id: int | None = None, radius_m: int | None = None):
     pending = db.execute(
         """
         SELECT id FROM relay_attempts
@@ -86,7 +86,11 @@ def offer_next(db, order_id, product_id):
     candidates = db.execute(
         """
         SELECT s.id, s.latitude, s.longitude, origin.latitude AS origin_lat,
-               origin.longitude AS origin_lng, origin.relay_radius_m
+               origin.longitude AS origin_lng, origin.relay_radius_m,
+               EXISTS (
+                   SELECT 1 FROM store_partner_preferences pref
+                   WHERE pref.selling_store_id = o.store_id AND pref.partner_store_id = s.id
+               ) AS is_preferred
         FROM order_lines l
         JOIN orders o ON o.id = l.order_id
         JOIN stores origin ON origin.id = o.store_id
@@ -100,22 +104,151 @@ def offer_next(db, order_id, product_id):
           )
         """, (order_id, product_id),
     ).fetchall()
-    ranked = sorted(
-        (distance_meters(float(row["origin_lat"]), float(row["origin_lng"]),
-                         float(row["latitude"]), float(row["longitude"])), row["id"], int(row["relay_radius_m"]))
-        for row in candidates
-    )
-    if not ranked or ranked[0][0] > ranked[0][2]:
+    eligible = []
+    for row in candidates:
+        max_radius = max(500, min(3000, int(radius_m))) if radius_m is not None else int(row["relay_radius_m"])
+        dist = distance_meters(
+            float(row["origin_lat"]), float(row["origin_lng"]),
+            float(row["latitude"]), float(row["longitude"]),
+        )
+        if dist > max_radius:
+            continue
+        is_target = target_partner_store_id is not None and int(row["id"]) == int(target_partner_store_id)
+        tier = 0 if is_target else (1 if row["is_preferred"] else 2)
+        mode = "map_targeted" if is_target else ("preferred" if row["is_preferred"] else "auto")
+        eligible.append((tier, dist, int(row["id"]), mode))
+    if not eligible:
         return None
+    eligible.sort(key=lambda item: (item[0], item[1]))
+    _, _, chosen_partner_id, selection_mode = eligible[0]
     attempt = uuid4()
     ttl_seconds = max(5, int(os.getenv("RELAY_OFFER_TTL_SECONDS", "30")))
     db.execute(
         """
-        INSERT INTO relay_attempts (id, order_id, product_id, partner_id, status, expires_at)
-        VALUES (%s, %s, %s, %s, 'offered', clock_timestamp() + make_interval(secs => %s))
-        """, (attempt, order_id, product_id, ranked[0][1], ttl_seconds),
+        INSERT INTO relay_attempts (id, order_id, product_id, partner_id, status, expires_at, selection_mode)
+        VALUES (%s, %s, %s, %s, 'offered', clock_timestamp() + make_interval(secs => %s), %s)
+        """, (attempt, order_id, product_id, chosen_partner_id, ttl_seconds, selection_mode),
     )
     return attempt
+
+
+class SourceRequest(BaseModel):
+    target_partner_store_id: int | None = None
+    radius_m: int | None = Field(default=None, ge=500, le=3000)
+
+
+class PreferredToggle(BaseModel):
+    preferred: bool
+
+
+@router.get("/merchant/partners/nearby")
+def nearby_partners(
+    sku: str,
+    user_id: Annotated[UUID, Depends(current_user)],
+    required_qty: int = 1,
+    radius_m: int = 1500,
+):
+    clamped_radius = max(500, min(3000, radius_m))
+    with connect() as db:
+        require_merchant(db, user_id, "seller")
+        origin = db.execute(
+            """
+            SELECT s.id, s.slug, s.name, s.latitude, s.longitude, s.relay_radius_m
+            FROM merchant_memberships m
+            JOIN stores s ON s.id = m.store_id
+            WHERE m.user_id = %s AND m.portal_role IN ('seller', 'both')
+            ORDER BY m.store_id LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if not origin:
+            raise HTTPException(403, "Seller store not found")
+        rows = db.execute(
+            """
+            SELECT s.id, s.slug, s.name, s.latitude, s.longitude, s.area_label,
+                   COALESCE((i.on_hand - i.reserved) >= %s, false) AS has_stock,
+                   EXISTS (
+                       SELECT 1 FROM store_partner_preferences pref
+                       WHERE pref.selling_store_id = %s AND pref.partner_store_id = s.id
+                   ) AS preferred
+            FROM stores s
+            LEFT JOIN products p ON p.sku = %s
+            LEFT JOIN inventory i ON i.store_id = s.id AND i.product_id = p.id
+            WHERE s.id <> %s
+            """,
+            (max(1, required_qty), origin["id"], sku, origin["id"]),
+        ).fetchall()
+    partners = []
+    for row in rows:
+        dist = distance_meters(
+            float(origin["latitude"]), float(origin["longitude"]),
+            float(row["latitude"]), float(row["longitude"]),
+        )
+        if dist <= clamped_radius:
+            partners.append({
+                "id": int(row["id"]),
+                "slug": row["slug"],
+                "name": row["name"],
+                "distance_m": round(dist),
+                "lat": float(row["latitude"]),
+                "lng": float(row["longitude"]),
+                "area_label": row["area_label"],
+                "has_stock": bool(row["has_stock"]),
+                "preferred": bool(row["preferred"]),
+            })
+    partners.sort(key=lambda p: (0 if p["preferred"] else 1, 0 if p["has_stock"] else 1, p["distance_m"]))
+    return {
+        "origin_store": {
+            "id": int(origin["id"]),
+            "slug": origin["slug"],
+            "name": origin["name"],
+            "lat": float(origin["latitude"]),
+            "lng": float(origin["longitude"]),
+            "relay_radius_m": int(origin["relay_radius_m"]),
+        },
+        "partners": partners,
+    }
+
+
+@router.post("/merchant/partners/{partner_store_id}/preferred")
+def set_preferred_partner(
+    partner_store_id: int,
+    body: PreferredToggle,
+    user_id: Annotated[UUID, Depends(current_user)],
+):
+    with connect() as db:
+        require_merchant(db, user_id, "seller")
+        origin = db.execute(
+            """
+            SELECT m.store_id FROM merchant_memberships m
+            WHERE m.user_id = %s AND m.portal_role IN ('seller', 'both')
+            ORDER BY m.store_id LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if not origin:
+            raise HTTPException(403, "Seller store not found")
+        if int(origin["store_id"]) == partner_store_id:
+            raise HTTPException(422, "Cannot mark your own store as a preferred partner")
+        if not db.execute("SELECT 1 FROM stores WHERE id = %s", (partner_store_id,)).fetchone():
+            raise HTTPException(404, "Partner store not found")
+        if body.preferred:
+            db.execute(
+                """
+                INSERT INTO store_partner_preferences (selling_store_id, partner_store_id)
+                VALUES (%s, %s) ON CONFLICT DO NOTHING
+                """,
+                (origin["store_id"], partner_store_id),
+            )
+        else:
+            db.execute(
+                """
+                DELETE FROM store_partner_preferences
+                WHERE selling_store_id = %s AND partner_store_id = %s
+                """,
+                (origin["store_id"], partner_store_id),
+            )
+    return {"partner_store_id": partner_store_id, "preferred": body.preferred}
 
 
 @router.get("/merchant/orders")
@@ -124,7 +257,7 @@ def merchant_orders(user_id: Annotated[UUID, Depends(current_user)]):
         require_merchant(db, user_id, "seller")
         visible = db.execute(
             """
-            SELECT o.id FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role = 'seller'
+            SELECT o.id FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role IN ('seller', 'both')
             WHERE m.user_id = %s ORDER BY o.created_at DESC LIMIT 100
             """, (user_id,),
         ).fetchall()
@@ -132,12 +265,16 @@ def merchant_orders(user_id: Annotated[UUID, Depends(current_user)]):
 
 
 @router.post("/merchant/orders/{order_id}/source")
-def source(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
+def source(
+    order_id: UUID,
+    user_id: Annotated[UUID, Depends(current_user)],
+    body: SourceRequest | None = None,
+):
     with connect() as db:
         require_merchant(db, user_id, "seller")
         order = db.execute(
             """
-            SELECT o.status FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role = 'seller'
+            SELECT o.status FROM orders o JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role IN ('seller', 'both')
             WHERE o.id = %s AND m.user_id = %s FOR UPDATE OF o
             """, (order_id, user_id),
         ).fetchone()
@@ -155,7 +292,9 @@ def source(order_id: UUID, user_id: Annotated[UUID, Depends(current_user)]):
             "SELECT product_id FROM order_lines WHERE order_id = %s AND reserved_store_id IS NULL",
             (order_id,),
         ).fetchall()
-        return {"attempts": [offer_next(db, order_id, line["product_id"]) for line in lines]}
+        target_id = body.target_partner_store_id if body else None
+        radius_m = body.radius_m if body else None
+        return {"attempts": [offer_next(db, order_id, line["product_id"], target_id, radius_m) for line in lines]}
 
 
 @router.post("/merchant/orders/{order_id}/fulfillment/{action}")
@@ -169,7 +308,7 @@ def fulfill(
         order = db.execute(
             """
             SELECT o.status, o.fulfillment FROM orders o
-            JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role = 'seller'
+            JOIN merchant_memberships m ON m.store_id = o.store_id AND m.portal_role IN ('seller', 'both')
             WHERE o.id = %s AND m.user_id = %s FOR UPDATE OF o
             """, (order_id, user_id),
         ).fetchone()
@@ -224,7 +363,7 @@ def offers(user_id: Annotated[UUID, Depends(current_user)]):
             """
             SELECT r.id, p.sku, p.name, l.quantity, r.expires_at, s.name AS selling_store
             FROM relay_attempts r
-            JOIN merchant_memberships m ON m.store_id = r.partner_id AND m.portal_role = 'partner'
+            JOIN merchant_memberships m ON m.store_id = r.partner_id AND m.portal_role IN ('partner', 'both')
             JOIN order_lines l ON l.order_id = r.order_id AND l.product_id = r.product_id
             JOIN products p ON p.id = r.product_id
             JOIN orders o ON o.id = r.order_id
@@ -250,7 +389,7 @@ def decide(attempt_id: UUID, decision: Decision, user_id: Annotated[UUID, Depend
         order = db.execute(
             """
             SELECT o.id, o.status FROM relay_attempts r JOIN orders o ON o.id = r.order_id
-            JOIN merchant_memberships m ON m.store_id = r.partner_id AND m.portal_role = 'partner'
+            JOIN merchant_memberships m ON m.store_id = r.partner_id AND m.portal_role IN ('partner', 'both')
             WHERE r.id = %s AND m.user_id = %s FOR UPDATE OF o
             """, (attempt_id, user_id),
         ).fetchone()

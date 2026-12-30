@@ -5,11 +5,11 @@ import { portalCookie } from "../../session/settings";
 const id = "[0-9a-f-]{36}";
 const demoEnabled = process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.DEMO_MODE === "true";
 const allowed = {
-  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement|store/location)|partner/offers|geo/(reverse|search)|admin/(summary|memberships|exports/(customers|selling-stores|partners|orders)))$`, "i"),
+  GET: new RegExp(`^(orders(/${id})?|merchant/(orders|settlement|store/location|partners/nearby)|partner/offers|geo/(reverse|search)|admin/(summary|memberships|exports/(customers|selling-stores|partners|orders)))$`, "i"),
   POST: new RegExp(
     demoEnabled
-      ? `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?|demo/reset|demo/relay/${id}/expire-now)$`
-      : `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|partner/offers/${id}/decision|admin/memberships(/revoke)?)$`,
+      ? `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|merchant/partners/\\d+/preferred|partner/offers/${id}/decision|admin/memberships(/revoke)?|demo/reset|demo/relay/${id}/expire-now)$`
+      : `^(orders|orders/${id}/(cancel|payment(/verify)?)|merchant/orders/${id}/(source|fulfillment/(ready|complete))|merchant/partners/\\d+/preferred|partner/offers/${id}/decision|admin/memberships(/revoke)?)$`,
     "i",
   ),
   PATCH: new RegExp(`^merchant/store/location$`, "i"),

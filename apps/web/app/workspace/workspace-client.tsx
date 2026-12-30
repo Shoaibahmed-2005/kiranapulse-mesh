@@ -6,6 +6,8 @@ import { api, Order, orderStatus } from "../mesh-client";
 import { ClipboardList, Network, Search, ShieldCheck, ShoppingBag } from "lucide-react";
 import { OperationsShell } from "../operations-shell";
 import { SellerLocationSettings } from "../components/SellerLocationSettings";
+import ShopMeshMapClient from "../components/ShopMeshMapClient";
+import type { MapPinStore } from "../components/ShopMeshMap";
 
 const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
@@ -52,6 +54,10 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
   const [paymentProof, setPaymentProof] = useState<{ orderId: string; proof: Record<string, string> } | null>(null);
   const [verifyFeedback, setVerifyFeedback] = useState<Record<string, string>>({});
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [sourcingMapOrder, setSourcingMapOrder] = useState<{ orderId: string; sku: string; qty: number } | null>(null);
+  const [nearbyOrigin, setNearbyOrigin] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  const [nearbyPartners, setNearbyPartners] = useState<MapPinStore[]>([]);
+  const [partnerRadiusM, setPartnerRadiusM] = useState(1500);
 
   useEffect(() => {
     let active = true;
@@ -216,6 +222,30 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
     }
   }
 
+  async function openPartnerMap(orderId: string, sku: string, qty: number, radius = partnerRadiusM) {
+    setSourcingMapOrder({ orderId, sku, qty });
+    setPartnerRadiusM(radius);
+    try {
+      const data = await api<{ origin_store: { lat: number; lng: number; name: string }; partners: MapPinStore[] }>(
+        `/api/mesh/merchant/partners/nearby?sku=${encodeURIComponent(sku)}&required_qty=${qty}&radius_m=${radius}`,
+      );
+      setNearbyOrigin({ lat: data.origin_store.lat, lng: data.origin_store.lng, label: data.origin_store.name });
+      setNearbyPartners(data.partners);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not load nearby partners");
+    }
+  }
+
+  async function togglePreferred(store: MapPinStore) {
+    if (!store.id) return;
+    try {
+      await api(`/api/mesh/merchant/partners/${store.id}/preferred`, "POST", { preferred: !store.preferred });
+      if (sourcingMapOrder) await openPartnerMap(sourcingMapOrder.orderId, sourcingMapOrder.sku, sourcingMapOrder.qty, partnerRadiusM);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not update preferred partner");
+    }
+  }
+
   const query = search.trim().toLowerCase();
   const shownOrders = orders.filter((order) => (filter === "all" ||
     (filter === "fulfillment" ? ["confirmed", "ready"].includes(order.status) : order.status === filter)) &&
@@ -305,8 +335,14 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
                 <button type="button" onClick={() => void copyTestUpi()}>{copiedUpi ? "Copied!" : "Copy"}</button>
               </div>}
             </div>}
-          {view === "seller" && order.status === "sourcing" && <button className="primary" disabled={pending}
-            onClick={() => change(`/api/mesh/merchant/orders/${order.id}/source`)}>Request partner stock</button>}
+          {view === "seller" && order.status === "sourcing" && <>
+            <button className="primary" disabled={pending}
+              onClick={() => change(`/api/mesh/merchant/orders/${order.id}/source`)}>Request partner stock</button>
+            {order.items[0] && <button className="ops-secondary" type="button" disabled={pending}
+              onClick={() => void openPartnerMap(order.id, order.items[0].sku, order.items[0].quantity)}>
+              Choose on Map
+            </button>}
+          </>}
           {view === "seller" && isDemoMode && order.payment_status !== "test_paid" && ["confirmed", "ready"].includes(order.status) &&
             <button className="ops-secondary" type="button" disabled={pending}
               onClick={() => void tryUnpaidReady(order.id)}>Mark Ready (test 409 guard)</button>}
@@ -327,6 +363,41 @@ export default function Workspace({ view, signInResult }: { view: View; signInRe
           {query || filter !== "all" ? <button className="ops-secondary" onClick={() => { setSearch(""); setFilter("all"); }}>Clear filters</button> :
             view === "customer" && <a className="ops-secondary" href="/">Browse groceries</a>}
         </section>}
+        {view === "seller" && sourcingMapOrder && nearbyOrigin && (
+          <section className="workspace-card" id="partner-sourcing-map">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
+              <div>
+                <h2 style={{ margin: 0 }}>Choose a partner on the map</h2>
+                <p className="ops-hint" style={{ margin: "2px 0 0" }}>
+                  Sourcing {sourcingMapOrder.qty} × <code>{sourcingMapOrder.sku}</code> (no competitor unit counts shown)
+                </p>
+              </div>
+              <div className="kp-radius-chips">
+                {[1000, 2000, 3000].map((r) => (
+                  <button key={r} type="button" className="kp-radius-chip" aria-pressed={partnerRadiusM === r}
+                    onClick={() => void openPartnerMap(sourcingMapOrder.orderId, sourcingMapOrder.sku, sourcingMapOrder.qty, r)}>
+                    {r / 1000} km
+                  </button>
+                ))}
+                <button type="button" className="ops-secondary" onClick={() => setSourcingMapOrder(null)}>Close</button>
+              </div>
+            </div>
+            <ShopMeshMapClient
+              mode="seller"
+              center={nearbyOrigin}
+              radiusM={partnerRadiusM}
+              stores={nearbyPartners}
+              onTogglePreferred={(s) => void togglePreferred(s)}
+              onSelectStore={(s) => {
+                void change(`/api/mesh/merchant/orders/${sourcingMapOrder.orderId}/source`, "POST", {
+                  target_partner_store_id: s.id,
+                  radius_m: partnerRadiusM,
+                });
+                setSourcingMapOrder(null);
+              }}
+            />
+          </section>
+        )}
         {view === "seller" && <SellerLocationSettings />}
         {view !== "customer" && <section className="workspace-card">
           <h2>Weekly settlement</h2>

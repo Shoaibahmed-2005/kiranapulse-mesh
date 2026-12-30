@@ -4,6 +4,8 @@ import { ArrowRight, Boxes, Carrot, ChevronDown, CircleHelp, ClipboardList, MapP
 import { useRef, useState } from "react";
 import { Wordmark } from "./wordmark";
 import { api, type Order } from "./mesh-client";
+import ShopMeshMapClient from "./components/ShopMeshMapClient";
+import type { MapPinStore } from "./components/ShopMeshMap";
 
 export type Product = {
   sku: string;
@@ -26,7 +28,7 @@ const rupees = (amount: number) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", maximumFractionDigits: 2, minimumFractionDigits: 0,
 }).format(amount);
 
-type NearbyStore = { slug: string; name: string; distance_m: number };
+type NearbyStore = MapPinStore;
 
 export function Storefront({ store, storeSlug, products, preview }: {
   store: string; storeSlug: string; products: Product[]; preview: boolean;
@@ -39,6 +41,9 @@ export function Storefront({ store, storeSlug, products, preview }: {
   const [checkoutError, setCheckoutError] = useState("");
   const [stores, setStores] = useState<NearbyStore[]>([]);
   const [discoveryMessage, setDiscoveryMessage] = useState("");
+  const [finderMode, setFinderMode] = useState<"list" | "map">("list");
+  const [radiusM, setRadiusM] = useState(5000);
+  const [searchCenter, setSearchCenter] = useState({ lat: 13.0588, lng: 80.2756, label: "Triplicane, Chennai" });
   const request = useRef<{ basket: string; id: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
@@ -55,13 +60,14 @@ export function Storefront({ store, storeSlug, products, preview }: {
     setBasket((current) => ({ ...current, [sku]: Math.max(0, (current[sku] ?? 0) + amount) }));
   }
 
-  async function findStores(lat: number, lng: number) {
+  async function findStores(lat: number, lng: number, nextRadius = radiusM, label = "Selected location") {
     setStores([]);
+    setSearchCenter({ lat, lng, label });
     setDiscoveryMessage("Finding stores…");
     try {
-      const result = await api<NearbyStore[]>(`/api/stores?lat=${lat}&lng=${lng}`);
+      const result = await api<NearbyStore[]>(`/api/stores?lat=${lat}&lng=${lng}&radius_m=${nextRadius}`);
       setStores(result);
-      setDiscoveryMessage(result.length ? "" : "No stores found within 5 km.");
+      setDiscoveryMessage(result.length ? "" : `No stores found within ${nextRadius / 1000} km.`);
     } catch {
       setDiscoveryMessage("Nearby stores are unavailable. Try again shortly.");
     }
@@ -158,14 +164,44 @@ export function Storefront({ store, storeSlug, products, preview }: {
       <button className="primary" onClick={() => dialog.current?.close()}>Continue shopping <ArrowRight size={17} /></button>
     </dialog>
     <dialog ref={help} className="panel"><div className="panel-heading"><h2>{store}</h2><button className="icon" aria-label="Close shop information" onClick={() => help.current?.close()}><X /></button></div><p>When a product is out of stock here, the shop can ask a nearby partner to confirm the exact pack. Your order stays with {store}, whether you choose shop pickup or delivery.</p></dialog>
-    <dialog ref={location} className="panel">
-      <div className="panel-heading"><h2>Find a shop</h2><button className="icon" aria-label="Close shop finder" onClick={() => location.current?.close()}><X /></button></div>
-      <div className="workspace-actions"><button className="primary" onClick={findByLocation}>Use my location</button>
-        <button className="add" onClick={() => findStores(13.0588, 80.2756)}>Browse Triplicane</button></div>
+    <dialog ref={location} className="panel" style={{ maxWidth: "720px", width: "92vw" }}>
+      <div className="panel-heading"><h2>Find a nearby kirana</h2>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <div className="kp-radius-chips" role="group" aria-label="View mode">
+            <button type="button" className="kp-radius-chip" aria-pressed={finderMode === "list"} onClick={() => setFinderMode("list")}>List</button>
+            <button type="button" className="kp-radius-chip" aria-pressed={finderMode === "map"} onClick={() => setFinderMode("map")}>Map</button>
+          </div>
+          <button className="icon" aria-label="Close shop finder" onClick={() => location.current?.close()}><X /></button>
+        </div>
+      </div>
+      <div className="kp-radius-bar">
+        <div className="workspace-actions" style={{ margin: 0 }}>
+          <button className="primary" onClick={findByLocation}>Use my location</button>
+          <button className="add" onClick={() => void findStores(13.0588, 80.2756, radiusM, "Triplicane, Chennai")}>Browse Triplicane</button>
+        </div>
+        <div className="kp-radius-chips" role="group" aria-label="Search radius">
+          {[1000, 3000, 5000, 10000].map((r) => (
+            <button key={r} type="button" className="kp-radius-chip" aria-pressed={radiusM === r}
+              onClick={() => { setRadiusM(r); if (stores.length) void findStores(searchCenter.lat, searchCenter.lng, r, searchCenter.label); }}>
+              {r / 1000} km
+            </button>
+          ))}
+        </div>
+      </div>
       {discoveryMessage && <p role="status">{discoveryMessage}</p>}
-      <ul className="basket-list">{stores.map((shop) => <li key={shop.slug}>
-        <a href={`/?store=${encodeURIComponent(shop.slug)}`}>{shop.name}</a><small>{shop.distance_m} m away</small>
-      </li>)}</ul>
+      {finderMode === "map" ? (
+        <ShopMeshMapClient
+          mode="customer"
+          center={searchCenter}
+          radiusM={radiusM}
+          stores={stores}
+          onSelectStore={(shop) => { window.location.assign(`/?store=${encodeURIComponent(shop.slug)}`); }}
+        />
+      ) : (
+        <ul className="basket-list">{stores.map((shop) => <li key={shop.slug}>
+          <a href={`/?store=${encodeURIComponent(shop.slug)}`}>{shop.name}</a><small>{shop.distance_m} m away</small>
+        </li>)}</ul>
+      )}
     </dialog>
   </>;
 }

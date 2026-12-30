@@ -193,8 +193,13 @@ export default function ShopLocationPicker({
         className="kp-leaflet-map"
       >
         <TileLayer
-          attribution="&copy; OpenStreetMap contributors &copy; CARTO"
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+          attribution={
+            process.env.NEXT_PUBLIC_MAP_TILE_URL?.includes("cartocdn")
+              ? "&copy; OpenStreetMap contributors &copy; CARTO"
+              : "&copy; OpenStreetMap contributors"
+          }
+          url={process.env.NEXT_PUBLIC_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png"}
+          referrerPolicy="strict-origin-when-cross-origin"
         />
 
         <ClickAndRecenter onPick={handlePinMoved} />
